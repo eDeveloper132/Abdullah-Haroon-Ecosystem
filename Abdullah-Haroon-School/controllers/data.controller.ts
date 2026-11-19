@@ -1,7 +1,267 @@
-const uploadData = () => {
-    return "uploaded";
+import type { Request, Response } from "express";
+import { Student } from "../models/student.model.js";
+import { connectDB } from "../db/mongoose.js";
+
+// Helper to parse boolean values commonly found in Excel (yes/no, true/false, 1/0)
+const parseBoolean = (value: unknown): boolean => {
+  if (typeof value === "boolean") return value;
+  if (typeof value === "number") return value === 1;
+  if (typeof value === "string") {
+    const normalized = value.trim().toLowerCase();
+    return ["yes", "true", "1", "exempt", "free", "y"].includes(normalized);
+  }
+  return false;
 };
 
-export {
-    uploadData
-}
+// Helper to parse dates safely from string, number, or Date
+const parseDate = (value: unknown): Date | null => {
+  if (!value) return null;
+  if (value instanceof Date && !isNaN(value.getTime())) return value;
+  if (typeof value === "number") {
+    // Excel serial date conversion: days since Dec 30, 1899
+    const utcDays = Math.floor(value - 25569);
+    const utcValue = utcDays * 86400;
+    const dateInfo = new Date(utcValue * 1000);
+    return isNaN(dateInfo.getTime()) ? null : dateInfo;
+  }
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (!trimmed) return null;
+    const parsed = new Date(trimmed);
+    return isNaN(parsed.getTime()) ? null : parsed;
+  }
+  return null;
+};
+
+// Sanitize and normalize a student payload
+const sanitizeStudent = (payload: any) => {
+  const gr_number = payload.gr_number !== undefined && payload.gr_number !== null
+    ? String(payload.gr_number).trim()
+    : "";
+
+  const student_name = payload.student_name ? String(payload.student_name).trim() : "";
+  const father_name = payload.father_name ? String(payload.father_name).trim() : "";
+  const class_name = payload.class_name ? String(payload.class_name).trim() : "";
+  const section = payload.section ? String(payload.section).trim() : "A";
+  const student_type = payload.student_type ? String(payload.student_type).trim() : "regular";
+  const status = payload.status ? String(payload.status).trim() : "active";
+  const fee_exempt = parseBoolean(payload.fee_exempt);
+  const admission_date = parseDate(payload.admission_date);
+
+  return {
+    gr_number,
+    student_name,
+    father_name,
+    class_name,
+    section: section || "A",
+    student_type: student_type || "regular",
+    fee_exempt,
+    status: status || "active",
+    admission_date,
+  };
+};
+
+/**
+ * POST /api/data/upload
+ * Saves a student record (or an array of students) to MongoDB.
+ * Uses upsert on gr_number to prevent duplicate crashes and support updates.
+ */
+export const uploadData = async (req: Request, res: Response): Promise<void> => {
+  try {
+    await connectDB();
+
+    const body = req.body;
+
+    if (!body || (typeof body !== "object" && !Array.isArray(body))) {
+      res.status(400).json({
+        success: false,
+        message: "Invalid payload. Expected student data object.",
+      });
+      return;
+    }
+
+    // Handle single student upload (standard one-by-one from frontend)
+    if (!Array.isArray(body)) {
+      const studentData = sanitizeStudent(body);
+
+      // Validation
+      const missingFields: string[] = [];
+      if (!studentData.gr_number) missingFields.push("gr_number");
+      if (!studentData.student_name) missingFields.push("student_name");
+      if (!studentData.father_name) missingFields.push("father_name");
+      if (!studentData.class_name) missingFields.push("class_name");
+
+      if (missingFields.length > 0) {
+        res.status(400).json({
+          success: false,
+          message: `Missing required field(s): ${missingFields.join(", ")}`,
+          data: body,
+        });
+        return;
+      }
+
+      // Upsert student by gr_number
+      const existing = await Student.findOne({ gr_number: studentData.gr_number });
+      const action = existing ? "updated" : "created";
+
+      const savedStudent = await Student.findOneAndUpdate(
+        { gr_number: studentData.gr_number },
+        studentData,
+        {
+          upsert: true,
+          new: true,
+          runValidators: true,
+          setDefaultsOnInsert: true,
+        }
+      );
+
+      res.status(200).json({
+        success: true,
+        message: `Student ${studentData.gr_number} (${studentData.student_name}) ${action} successfully.`,
+        action,
+        data: savedStudent,
+      });
+      return;
+    }
+
+    // If an array was sent
+    const results = {
+      total: body.length,
+      successCount: 0,
+      failCount: 0,
+      errors: [] as Array<{ gr_number?: string; error: string }>,
+    };
+
+    for (const item of body) {
+      try {
+        const studentData = sanitizeStudent(item);
+        if (!studentData.gr_number || !studentData.student_name) {
+          results.failCount++;
+          results.errors.push({
+            gr_number: studentData.gr_number || "N/A",
+            error: "gr_number and student_name are required",
+          });
+          continue;
+        }
+
+        await Student.findOneAndUpdate(
+          { gr_number: studentData.gr_number },
+          studentData,
+          { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true }
+        );
+        results.successCount++;
+      } catch (err: any) {
+        results.failCount++;
+        results.errors.push({
+          gr_number: item?.gr_number || "N/A",
+          error: err.message || "Failed to save student",
+        });
+      }
+    }
+
+    res.status(200).json({
+      success: true,
+      message: `Processed ${results.total} records. ${results.successCount} succeeded, ${results.failCount} failed.`,
+      summary: results,
+    });
+  } catch (error: any) {
+    console.error("Error in uploadData controller:", error);
+    res.status(500).json({
+      success: false,
+      message: error.message || "Internal server error while saving student data.",
+    });
+  }
+};
+
+/**
+ * GET /api/data/students
+ * Fetches saved students with optional search, class filter, and pagination.
+ */
+export const getStudents = async (req: Request, res: Response): Promise<void> => {
+  try {
+    await connectDB();
+
+    const { q, class_name, section, status, page = "1", limit = "50" } = req.query;
+
+    const query: any = {};
+
+    if (q) {
+      const searchRegex = new RegExp(String(q).trim(), "i");
+      query.$or = [
+        { gr_number: searchRegex },
+        { student_name: searchRegex },
+        { father_name: searchRegex },
+      ];
+    }
+
+    if (class_name) {
+      query.class_name = String(class_name).trim();
+    }
+
+    if (section) {
+      query.section = String(section).trim();
+    }
+
+    if (status) {
+      query.status = String(status).trim();
+    }
+
+    const pageNum = Math.max(1, parseInt(String(page), 10) || 1);
+    const limitNum = Math.min(200, Math.max(1, parseInt(String(limit), 10) || 50));
+    const skip = (pageNum - 1) * limitNum;
+
+    const [students, total] = await Promise.all([
+      Student.find(query).sort({ updatedAt: -1 }).skip(skip).limit(limitNum),
+      Student.countDocuments(query),
+    ]);
+
+    res.status(200).json({
+      success: true,
+      total,
+      page: pageNum,
+      totalPages: Math.ceil(total / limitNum),
+      count: students.length,
+      data: students,
+    });
+  } catch (error: any) {
+    console.error("Error in getStudents controller:", error);
+    res.status(500).json({
+      success: false,
+      message: error.message || "Internal server error while fetching students.",
+    });
+  }
+};
+
+/**
+ * GET /api/data/stats
+ * Quick summary of student statistics.
+ */
+export const getStudentStats = async (req: Request, res: Response): Promise<void> => {
+  try {
+    await connectDB();
+
+    const [total, active, feeExempt, classes] = await Promise.all([
+      Student.countDocuments(),
+      Student.countDocuments({ status: "active" }),
+      Student.countDocuments({ fee_exempt: true }),
+      Student.distinct("class_name"),
+    ]);
+
+    res.status(200).json({
+      success: true,
+      stats: {
+        total,
+        active,
+        feeExempt,
+        totalClasses: classes.length,
+        classes,
+      },
+    });
+  } catch (error: any) {
+    console.error("Error in getStudentStats controller:", error);
+    res.status(500).json({
+      success: false,
+      message: error.message || "Internal server error while fetching student stats.",
+    });
+  }
+};
