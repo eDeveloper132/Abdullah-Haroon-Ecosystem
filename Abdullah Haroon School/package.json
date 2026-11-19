@@ -4,9 +4,9 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "start": "tsc index.ts && node index.js",
+    "start": "tsc && node index.js",
     "dev": "nodemon index.js",
-    "build": "tsc index.ts"
+    "build": "tsc"
   },
   "keywords": [],
   "author": "",
@@ -21,5 +21,17 @@
     "express": "^5.3.0",
     "mongoose": "^9.12.2",
     "socket.io": "^4.8.4"
+  },
+  "devDependencies": {
+    "@types/bcrypt": "^6.0.0",
+    "@types/chalk": "^0.4.31",
+    "@types/cookie-parser": "^1.4.10",
+    "@types/cors": "^2.8.19",
+    "@types/dotenv": "^6.1.1",
+    "@types/express": "^5.0.6",
+    "@types/mongoose": "^5.11.96",
+    "@types/node": "^26.6.6",
+    "@types/socket.io": "^3.0.1",
+    "typescript": "^7.0.2"
   }
 }
