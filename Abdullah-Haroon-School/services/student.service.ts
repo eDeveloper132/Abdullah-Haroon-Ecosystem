@@ -1,0 +1,233 @@
+import { Student, type IStudent } from "../models/student.model.js";
+import { escapeRegex, parseBoolean, parseDate } from "../utils/parsers.js";
+
+export interface SanitizedStudentInput {
+  gr_number: string;
+  student_name: string;
+  father_name: string;
+  class_name: string;
+  section: string;
+  student_type: string;
+  fee_exempt: boolean;
+  status: string;
+  admission_date: Date | null;
+}
+
+export interface StudentProcessResult {
+  action: "created" | "skipped";
+  isDuplicate: boolean;
+  skipped: boolean;
+  message: string;
+  data: IStudent | null;
+}
+
+export interface BatchProcessResult {
+  total: number;
+  successCount: number;
+  skippedCount: number;
+  failCount: number;
+  skipped: Array<{ gr_number?: string; student_name?: string; reason: string }>;
+  errors: Array<{ gr_number?: string; error: string }>;
+}
+
+/**
+ * Sanitize and normalize raw student payload from request
+ */
+export const sanitizeStudent = (payload: any): SanitizedStudentInput => {
+  const gr_number =
+    payload.gr_number !== undefined && payload.gr_number !== null
+      ? String(payload.gr_number).trim()
+      : "";
+
+  const student_name = payload.student_name ? String(payload.student_name).trim() : "";
+  const father_name = payload.father_name ? String(payload.father_name).trim() : "";
+  const class_name = payload.class_name ? String(payload.class_name).trim() : "";
+  const section = payload.section ? String(payload.section).trim() : "A";
+  const student_type = payload.student_type ? String(payload.student_type).trim() : "regular";
+  const status = payload.status ? String(payload.status).trim() : "active";
+  const fee_exempt = parseBoolean(payload.fee_exempt);
+  const admission_date = parseDate(payload.admission_date);
+
+  return {
+    gr_number,
+    student_name,
+    father_name,
+    class_name,
+    section: section || "A",
+    student_type: student_type || "regular",
+    fee_exempt,
+    status: status || "active",
+    admission_date,
+  };
+};
+
+/**
+ * Validate required fields
+ */
+export const validateStudent = (data: SanitizedStudentInput): string[] => {
+  const missing: string[] = [];
+  if (!data.gr_number) missing.push("gr_number");
+  if (!data.student_name) missing.push("student_name");
+  if (!data.father_name) missing.push("father_name");
+  if (!data.class_name) missing.push("class_name");
+  return missing;
+};
+
+/**
+ * Check duplicate and save student or skip
+ */
+export const saveStudentOrSkip = async (
+  studentData: SanitizedStudentInput
+): Promise<StudentProcessResult> => {
+  // Check if student already exists in database (by GR Number OR exact student_name + father_name + class_name)
+  const existing = await Student.findOne({
+    $or: [
+      { gr_number: studentData.gr_number },
+      {
+        student_name: { $regex: new RegExp(`^${escapeRegex(studentData.student_name)}$`, "i") },
+        father_name: { $regex: new RegExp(`^${escapeRegex(studentData.father_name)}$`, "i") },
+        class_name: { $regex: new RegExp(`^${escapeRegex(studentData.class_name)}$`, "i") },
+      },
+    ],
+  });
+
+  if (existing) {
+    const isSameGr = existing.gr_number === studentData.gr_number;
+    const reason = isSameGr
+      ? `GR #${studentData.gr_number} (${existing.student_name}) pehle se database mein mojood hai`
+      : `Student "${studentData.student_name}" s/o "${studentData.father_name}" in class "${studentData.class_name}" (GR #${existing.gr_number}) pehle se mojood hai`;
+
+    return {
+      action: "skipped",
+      isDuplicate: true,
+      skipped: true,
+      message: `Duplicate record: ${reason}. Is record ko chhorr kar agla pick kar liya gaya.`,
+      data: existing,
+    };
+  }
+
+  try {
+    const newStudent = new Student(studentData);
+    const saved = await newStudent.save();
+    return {
+      action: "created",
+      isDuplicate: false,
+      skipped: false,
+      message: `Student GR #${studentData.gr_number} (${studentData.student_name}) successfully save ho gaya.`,
+      data: saved,
+    };
+  } catch (err: any) {
+    if (err.code === 11000) {
+      return {
+        action: "skipped",
+        isDuplicate: true,
+        skipped: true,
+        message: `Duplicate GR #${studentData.gr_number} pehle se database mein mojood hai. Skip kar diya gaya.`,
+        data: null,
+      };
+    }
+    throw err;
+  }
+};
+
+/**
+ * Batch process array of students
+ */
+export const processBatchStudents = async (items: any[]): Promise<BatchProcessResult> => {
+  const results: BatchProcessResult = {
+    total: items.length,
+    successCount: 0,
+    skippedCount: 0,
+    failCount: 0,
+    skipped: [],
+    errors: [],
+  };
+
+  for (const item of items) {
+    try {
+      const studentData = sanitizeStudent(item);
+      const missing = validateStudent(studentData);
+      if (missing.length > 0) {
+        results.failCount++;
+        results.errors.push({
+          gr_number: studentData.gr_number || "N/A",
+          error: `Missing required: ${missing.join(", ")}`,
+        });
+        continue;
+      }
+
+      const res = await saveStudentOrSkip(studentData);
+      if (res.action === "skipped") {
+        results.skippedCount++;
+        results.skipped.push({
+          gr_number: studentData.gr_number,
+          student_name: studentData.student_name,
+          reason: res.message,
+        });
+      } else {
+        results.successCount++;
+      }
+    } catch (err: any) {
+      results.failCount++;
+      results.errors.push({
+        gr_number: item?.gr_number || "N/A",
+        error: err.message || "Failed to save student",
+      });
+    }
+  }
+
+  return results;
+};
+
+/**
+ * Fetch students list with pagination and search
+ */
+export const fetchStudentsList = async (page: number = 1, limit: number = 20, q?: string) => {
+  const query: any = {};
+  if (q && q.trim()) {
+    const safeQ = escapeRegex(q.trim());
+    query.$or = [
+      { gr_number: { $regex: safeQ, $options: "i" } },
+      { student_name: { $regex: safeQ, $options: "i" } },
+      { father_name: { $regex: safeQ, $options: "i" } },
+      { class_name: { $regex: safeQ, $options: "i" } },
+    ];
+  }
+
+  const skip = (page - 1) * limit;
+  const [data, total] = await Promise.all([
+    Student.find(query).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+    Student.countDocuments(query),
+  ]);
+
+  return {
+    data,
+    total,
+    page,
+    totalPages: Math.ceil(total / limit) || 1,
+    count: data.length,
+  };
+};
+
+/**
+ * Compute aggregate student statistics
+ */
+export const computeStudentStats = async () => {
+  const [total, active, feeExempt, classBreakdown] = await Promise.all([
+    Student.countDocuments(),
+    Student.countDocuments({ status: "active" }),
+    Student.countDocuments({ fee_exempt: true }),
+    Student.aggregate([
+      { $group: { _id: "$class_name", count: { $sum: 1 } } },
+      { $sort: { _id: 1 } },
+    ]),
+  ]);
+
+  return {
+    total,
+    active,
+    feeExempt,
+    inactive: total - active,
+    classBreakdown,
+  };
+};

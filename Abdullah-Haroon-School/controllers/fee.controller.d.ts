@@ -1,18 +1,18 @@
 import type { Request, Response } from "express";
 /**
  * POST /api/fee/upload
- * Saves a class fee structure (single record or array).
- * Duplicate check: If class_name already exists, skips it and allows system to pick the next record.
+ * Saves class fee structure (single or array).
+ * Skips duplicates if class_name already exists.
  */
 export declare const uploadFeeData: (req: Request, res: Response) => Promise<void>;
 /**
  * GET /api/fee/list
- * Fetches all fee structures.
+ * Fetch list of all configured fee structures
  */
 export declare const getFeeStructures: (req: Request, res: Response) => Promise<void>;
 /**
  * GET /api/fee/stats
- * Fee summary statistics.
+ * Aggregate metrics for fee structures
  */
 export declare const getFeeStats: (req: Request, res: Response) => Promise<void>;
 //# sourceMappingURL=fee.controller.d.ts.map

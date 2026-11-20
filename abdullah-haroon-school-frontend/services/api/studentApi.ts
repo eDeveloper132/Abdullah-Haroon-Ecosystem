@@ -1,0 +1,102 @@
+import type { StudentPayload } from "../../types/student";
+import type { UploadApiResponse, GetStudentsResponse, GetStatsResponse } from "../../types/api";
+
+const getBaseUrl = (): string => {
+  if (process.env.NEXT_PUBLIC_BACKEND_URL) {
+    return process.env.NEXT_PUBLIC_BACKEND_URL.replace(/\/+$/, "");
+  }
+  return "https://abdullah-haroon-school-backend.vercel.app";
+};
+
+/**
+ * Send single student payload to backend
+ */
+export const uploadStudentApi = async (payload: StudentPayload): Promise<UploadApiResponse> => {
+  const baseUrl = getBaseUrl();
+  try {
+    const res = await fetch(`${baseUrl}/api/data/upload`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+    });
+
+    const data = await res.json();
+    return {
+      success: res.ok && data.success !== false,
+      message: data.message || (res.ok ? "Student saved" : "Failed to save"),
+      action: data.action,
+      skipped: data.skipped,
+      isDuplicate: data.isDuplicate,
+      data: data.data,
+      error: !res.ok ? data.message || "Server error" : undefined,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      message: err.message || "Network error. Please check backend connection.",
+      error: err.message,
+    };
+  }
+};
+
+/**
+ * Fetch students list from backend
+ */
+export const getStudentsApi = async (params: {
+  page?: number;
+  limit?: number;
+  q?: string;
+} = {}): Promise<GetStudentsResponse> => {
+  const baseUrl = getBaseUrl();
+  const searchParams = new URLSearchParams();
+  if (params.page) searchParams.set("page", String(params.page));
+  if (params.limit) searchParams.set("limit", String(params.limit));
+  if (params.q) searchParams.set("q", params.q);
+
+  try {
+    const res = await fetch(`${baseUrl}/api/data/students?${searchParams.toString()}`);
+    const data = await res.json();
+    return {
+      success: res.ok && data.success !== false,
+      total: data.total || 0,
+      page: data.page || 1,
+      totalPages: data.totalPages || 1,
+      count: data.count || 0,
+      data: data.data || [],
+      message: data.message,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      total: 0,
+      page: 1,
+      totalPages: 1,
+      count: 0,
+      data: [],
+      message: err.message || "Failed to load students",
+    };
+  }
+};
+
+/**
+ * Fetch aggregate student statistics
+ */
+export const getStudentStatsApi = async (): Promise<GetStatsResponse> => {
+  const baseUrl = getBaseUrl();
+  try {
+    const res = await fetch(`${baseUrl}/api/data/stats`);
+    const data = await res.json();
+    return {
+      success: res.ok && data.success !== false,
+      stats: data.stats,
+      message: data.message,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      message: err.message || "Failed to load student statistics",
+    };
+  }
+};

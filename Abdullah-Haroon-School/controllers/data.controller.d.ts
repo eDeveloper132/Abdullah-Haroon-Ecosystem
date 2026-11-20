@@ -2,18 +2,17 @@ import type { Request, Response } from "express";
 /**
  * POST /api/data/upload
  * Saves a student record (or an array of students) to MongoDB.
- * Checks for duplicate data: if record already exists (by gr_number or exact student+father+class),
- * skips saving that record and allows caller to move on to the next item.
+ * Skips duplicates if GR Number or student name + father name + class matches existing record.
  */
 export declare const uploadData: (req: Request, res: Response) => Promise<void>;
 /**
  * GET /api/data/students
- * Fetches saved students with optional search, class filter, and pagination.
+ * Fetch paginated list of students with search filtering
  */
 export declare const getStudents: (req: Request, res: Response) => Promise<void>;
 /**
  * GET /api/data/stats
- * Quick summary of student statistics.
+ * Aggregate metrics for students
  */
 export declare const getStudentStats: (req: Request, res: Response) => Promise<void>;
 //# sourceMappingURL=data.controller.d.ts.map
