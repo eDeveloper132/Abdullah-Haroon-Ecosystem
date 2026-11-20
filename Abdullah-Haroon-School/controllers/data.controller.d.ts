@@ -2,7 +2,8 @@ import type { Request, Response } from "express";
 /**
  * POST /api/data/upload
  * Saves a student record (or an array of students) to MongoDB.
- * Uses upsert on gr_number to prevent duplicate crashes and support updates.
+ * Checks for duplicate data: if record already exists (by gr_number or exact student+father+class),
+ * skips saving that record and allows caller to move on to the next item.
  */
 export declare const uploadData: (req: Request, res: Response) => Promise<void>;
 /**

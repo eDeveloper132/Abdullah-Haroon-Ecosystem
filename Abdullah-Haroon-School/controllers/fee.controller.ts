@@ -2,6 +2,11 @@ import type { Request, Response } from "express";
 import { FeeStructure } from "../models/fee.model.js";
 import { connectDB } from "../db/mongoose.js";
 
+// Helper to escape regex special characters
+const escapeRegex = (str: string): string => {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+};
+
 // Helper to parse numbers safely from strings, numbers, or currency representations
 const parseNumber = (val: any, fallback: number = 0): number => {
   if (val === undefined || val === null || val === "") return fallback;
@@ -74,7 +79,8 @@ const sanitizeFee = (payload: any) => {
 
 /**
  * POST /api/fee/upload
- * Saves/upserts a class fee structure (single record or array).
+ * Saves a class fee structure (single record or array).
+ * Duplicate check: If class_name already exists, skips it and allows system to pick the next record.
  */
 export const uploadFeeData = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -103,34 +109,60 @@ export const uploadFeeData = async (req: Request, res: Response): Promise<void> 
         return;
       }
 
-      const existing = await FeeStructure.findOne({ class_name: feeData.class_name });
-      const action = existing ? "updated" : "created";
-
-      const savedFee = await FeeStructure.findOneAndUpdate(
-        { class_name: feeData.class_name },
-        feeData,
-        {
-          upsert: true,
-          new: true,
-          runValidators: true,
-          setDefaultsOnInsert: true,
-        }
-      );
-
-      res.status(200).json({
-        success: true,
-        message: `Fee structure for "${feeData.class_name}" ${action} successfully.`,
-        action,
-        data: savedFee,
+      // Check if fee structure for this class already exists
+      const existing = await FeeStructure.findOne({
+        class_name: { $regex: new RegExp(`^${escapeRegex(feeData.class_name)}$`, "i") },
       });
-      return;
+
+      // If duplicate found, skip saving and return skipped status
+      if (existing) {
+        res.status(200).json({
+          success: true,
+          action: "skipped",
+          isDuplicate: true,
+          skipped: true,
+          message: `Class "${feeData.class_name}" ka fee structure pehle se database mein mojood hai. Is record ko chhorr kar agla pick kar liya gaya.`,
+          data: existing,
+        });
+        return;
+      }
+
+      // If not duplicate, create new fee structure
+      try {
+        const newFee = new FeeStructure(feeData);
+        const savedFee = await newFee.save();
+
+        res.status(201).json({
+          success: true,
+          action: "created",
+          isDuplicate: false,
+          skipped: false,
+          message: `Class "${feeData.class_name}" ka fee structure successfully save ho gaya.`,
+          data: savedFee,
+        });
+        return;
+      } catch (insertErr: any) {
+        if (insertErr.code === 11000) {
+          res.status(200).json({
+            success: true,
+            action: "skipped",
+            isDuplicate: true,
+            skipped: true,
+            message: `Class "${feeData.class_name}" ka fee structure pehle se database mein mojood hai. Skip kar diya gaya.`,
+          });
+          return;
+        }
+        throw insertErr;
+      }
     }
 
     // Array batch
     const results = {
       total: body.length,
       successCount: 0,
+      skippedCount: 0,
       failCount: 0,
+      skipped: [] as Array<{ class_name?: string; reason: string }>,
       errors: [] as Array<{ class_name?: string; error: string }>,
     };
 
@@ -146,13 +178,32 @@ export const uploadFeeData = async (req: Request, res: Response): Promise<void> 
           continue;
         }
 
-        await FeeStructure.findOneAndUpdate(
-          { class_name: feeData.class_name },
-          feeData,
-          { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true }
-        );
+        // Duplicate check
+        const existing = await FeeStructure.findOne({
+          class_name: { $regex: new RegExp(`^${escapeRegex(feeData.class_name)}$`, "i") },
+        });
+
+        if (existing) {
+          results.skippedCount++;
+          results.skipped.push({
+            class_name: feeData.class_name,
+            reason: "Duplicate class fee structure",
+          });
+          continue; // Skip and pick next!
+        }
+
+        const newFee = new FeeStructure(feeData);
+        await newFee.save();
         results.successCount++;
       } catch (err: any) {
+        if (err.code === 11000) {
+          results.skippedCount++;
+          results.skipped.push({
+            class_name: item?.class_name || "N/A",
+            reason: "Duplicate class name (unique constraint)",
+          });
+          continue;
+        }
         results.failCount++;
         results.errors.push({
           class_name: item?.class_name || "N/A",
@@ -163,7 +214,7 @@ export const uploadFeeData = async (req: Request, res: Response): Promise<void> 
 
     res.status(200).json({
       success: true,
-      message: `Processed ${results.total} fee records. ${results.successCount} succeeded, ${results.failCount} failed.`,
+      message: `Processed ${results.total} fee records. ${results.successCount} saved, ${results.skippedCount} skipped (duplicates), ${results.failCount} failed.`,
       summary: results,
     });
   } catch (error: any) {

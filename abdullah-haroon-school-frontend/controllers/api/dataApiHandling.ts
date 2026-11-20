@@ -25,7 +25,9 @@ export interface FeePayload {
 export interface UploadApiResponse {
   success: boolean;
   message: string;
-  action?: "created" | "updated";
+  action?: "created" | "updated" | "skipped";
+  skipped?: boolean;
+  isDuplicate?: boolean;
   data?: any;
   error?: string;
 }

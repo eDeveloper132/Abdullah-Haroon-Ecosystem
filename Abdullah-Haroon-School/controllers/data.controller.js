@@ -1,5 +1,9 @@
 import { Student } from "../models/student.model.js";
 import { connectDB } from "../db/mongoose.js";
+// Helper to escape regex special characters
+const escapeRegex = (str) => {
+    return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+};
 // Helper to parse boolean values commonly found in Excel (yes/no, true/false, 1/0)
 const parseBoolean = (value) => {
     if (typeof value === "boolean")
@@ -62,7 +66,8 @@ const sanitizeStudent = (payload) => {
 /**
  * POST /api/data/upload
  * Saves a student record (or an array of students) to MongoDB.
- * Uses upsert on gr_number to prevent duplicate crashes and support updates.
+ * Checks for duplicate data: if record already exists (by gr_number or exact student+father+class),
+ * skips saving that record and allows caller to move on to the next item.
  */
 export const uploadData = async (req, res) => {
     try {
@@ -96,28 +101,69 @@ export const uploadData = async (req, res) => {
                 });
                 return;
             }
-            // Upsert student by gr_number
-            const existing = await Student.findOne({ gr_number: studentData.gr_number });
-            const action = existing ? "updated" : "created";
-            const savedStudent = await Student.findOneAndUpdate({ gr_number: studentData.gr_number }, studentData, {
-                upsert: true,
-                new: true,
-                runValidators: true,
-                setDefaultsOnInsert: true,
+            // Check if student already exists in database (by GR Number OR exact student_name + father_name + class_name)
+            const existing = await Student.findOne({
+                $or: [
+                    { gr_number: studentData.gr_number },
+                    {
+                        student_name: { $regex: new RegExp(`^${escapeRegex(studentData.student_name)}$`, "i") },
+                        father_name: { $regex: new RegExp(`^${escapeRegex(studentData.father_name)}$`, "i") },
+                        class_name: { $regex: new RegExp(`^${escapeRegex(studentData.class_name)}$`, "i") },
+                    },
+                ],
             });
-            res.status(200).json({
-                success: true,
-                message: `Student ${studentData.gr_number} (${studentData.student_name}) ${action} successfully.`,
-                action,
-                data: savedStudent,
-            });
-            return;
+            // If duplicate found, DO NOT overwrite or fail; SKIP it and return skipped status
+            if (existing) {
+                const isSameGr = existing.gr_number === studentData.gr_number;
+                const duplicateReason = isSameGr
+                    ? `GR #${studentData.gr_number} (${existing.student_name}) pehle se database mein mojood hai`
+                    : `Student "${studentData.student_name}" s/o "${studentData.father_name}" in class "${studentData.class_name}" (GR #${existing.gr_number}) pehle se mojood hai`;
+                res.status(200).json({
+                    success: true,
+                    action: "skipped",
+                    isDuplicate: true,
+                    skipped: true,
+                    message: `Duplicate record: ${duplicateReason}. Is record ko chhorr kar agla pick kar liya gaya.`,
+                    data: existing,
+                });
+                return;
+            }
+            // If not duplicate, create new student record
+            try {
+                const newStudent = new Student(studentData);
+                const savedStudent = await newStudent.save();
+                res.status(201).json({
+                    success: true,
+                    action: "created",
+                    isDuplicate: false,
+                    skipped: false,
+                    message: `Student GR #${studentData.gr_number} (${studentData.student_name}) successfully save ho gaya.`,
+                    data: savedStudent,
+                });
+                return;
+            }
+            catch (insertErr) {
+                // Catch duplicate key error (E11000) just in case of parallel requests
+                if (insertErr.code === 11000) {
+                    res.status(200).json({
+                        success: true,
+                        action: "skipped",
+                        isDuplicate: true,
+                        skipped: true,
+                        message: `Duplicate GR #${studentData.gr_number} pehle se database mein mojood hai. Skip kar diya gaya.`,
+                    });
+                    return;
+                }
+                throw insertErr;
+            }
         }
-        // If an array was sent
+        // If an array was sent (batch mode)
         const results = {
             total: body.length,
             successCount: 0,
+            skippedCount: 0,
             failCount: 0,
+            skipped: [],
             errors: [],
         };
         for (const item of body) {
@@ -131,10 +177,39 @@ export const uploadData = async (req, res) => {
                     });
                     continue;
                 }
-                await Student.findOneAndUpdate({ gr_number: studentData.gr_number }, studentData, { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true });
+                // Duplicate check
+                const existing = await Student.findOne({
+                    $or: [
+                        { gr_number: studentData.gr_number },
+                        {
+                            student_name: { $regex: new RegExp(`^${escapeRegex(studentData.student_name)}$`, "i") },
+                            father_name: { $regex: new RegExp(`^${escapeRegex(studentData.father_name)}$`, "i") },
+                            class_name: { $regex: new RegExp(`^${escapeRegex(studentData.class_name)}$`, "i") },
+                        },
+                    ],
+                });
+                if (existing) {
+                    results.skippedCount++;
+                    results.skipped.push({
+                        gr_number: studentData.gr_number,
+                        student_name: studentData.student_name,
+                        reason: `Duplicate with GR #${existing.gr_number}`,
+                    });
+                    continue; // Skip this duplicate record and proceed to next!
+                }
+                const newStudent = new Student(studentData);
+                await newStudent.save();
                 results.successCount++;
             }
             catch (err) {
+                if (err.code === 11000) {
+                    results.skippedCount++;
+                    results.skipped.push({
+                        gr_number: item?.gr_number || "N/A",
+                        reason: "Duplicate GR Number (unique constraint)",
+                    });
+                    continue;
+                }
                 results.failCount++;
                 results.errors.push({
                     gr_number: item?.gr_number || "N/A",
@@ -144,7 +219,7 @@ export const uploadData = async (req, res) => {
         }
         res.status(200).json({
             success: true,
-            message: `Processed ${results.total} records. ${results.successCount} succeeded, ${results.failCount} failed.`,
+            message: `Processed ${results.total} records. ${results.successCount} saved, ${results.skippedCount} skipped (duplicates), ${results.failCount} failed.`,
             summary: results,
         });
     }

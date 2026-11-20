@@ -1,7 +1,8 @@
 import type { Request, Response } from "express";
 /**
  * POST /api/fee/upload
- * Saves/upserts a class fee structure (single record or array).
+ * Saves a class fee structure (single record or array).
+ * Duplicate check: If class_name already exists, skips it and allows system to pick the next record.
  */
 export declare const uploadFeeData: (req: Request, res: Response) => Promise<void>;
 /**

@@ -24,9 +24,9 @@ interface ParsedRow {
   admission_date: string;
   isValid: boolean;
   errors: string[];
-  uploadStatus: "idle" | "uploading" | "success" | "error";
+  uploadStatus: "idle" | "uploading" | "success" | "skipped" | "error";
   uploadMessage?: string;
-  actionTaken?: "created" | "updated";
+  actionTaken?: "created" | "updated" | "skipped";
 }
 
 // Normalize column headers so slight variations in user's Excel match properly
@@ -316,9 +316,9 @@ export default function ExcelUploadPage() {
   // Update a row's upload state
   const updateRowStatus = (
     rowId: string,
-    status: "idle" | "uploading" | "success" | "error",
+    status: "idle" | "uploading" | "success" | "skipped" | "error",
     message?: string,
-    actionTaken?: "created" | "updated"
+    actionTaken?: "created" | "updated" | "skipped"
   ) => {
     setRows((prev) =>
       prev.map((r) =>
@@ -355,13 +355,13 @@ export default function ExcelUploadPage() {
 
       const row = currentList[i];
 
-      // If only retrying failed, skip completed
-      if (onlyFailed && row.uploadStatus === "success") {
+      // If only retrying failed, skip completed/skipped
+      if (onlyFailed && (row.uploadStatus === "success" || row.uploadStatus === "skipped")) {
         continue;
       }
 
-      // If already uploaded and not retrying failed, skip
-      if (!onlyFailed && row.uploadStatus === "success") {
+      // If already uploaded or skipped and not retrying failed, skip
+      if (!onlyFailed && (row.uploadStatus === "success" || row.uploadStatus === "skipped")) {
         continue;
       }
 
@@ -391,7 +391,12 @@ export default function ExcelUploadPage() {
         const result = await sendStudentApi(payload);
 
         if (result.success) {
-          updateRowStatus(row.id, "success", result.message, result.action);
+          if (result.action === "skipped" || result.skipped || result.isDuplicate) {
+            // Duplicate detected by backend: marked as skipped, moving to next data smoothly
+            updateRowStatus(row.id, "skipped", result.message, "skipped");
+          } else {
+            updateRowStatus(row.id, "success", result.message, result.action);
+          }
         } else {
           updateRowStatus(
             row.id,
@@ -433,13 +438,14 @@ export default function ExcelUploadPage() {
   const validRows = rows.filter((r) => r.isValid).length;
   const invalidRows = totalRows - validRows;
   const successCount = rows.filter((r) => r.uploadStatus === "success").length;
+  const skippedCount = rows.filter((r) => r.uploadStatus === "skipped").length;
   const errorCount = rows.filter((r) => r.uploadStatus === "error").length;
   const pendingCount = rows.filter(
     (r) => r.uploadStatus === "idle" || r.uploadStatus === "uploading"
   ).length;
 
   const progressPercent =
-    totalRows > 0 ? Math.round(((successCount + errorCount) / totalRows) * 100) : 0;
+    totalRows > 0 ? Math.round(((successCount + skippedCount + errorCount) / totalRows) * 100) : 0;
 
   // Filtered rows for the preview table
   const filteredRows = rows.filter((r) => {
@@ -618,22 +624,26 @@ export default function ExcelUploadPage() {
                 {/* Stats & Control Panel */}
                 <div className="p-6 border-b border-slate-100 bg-gradient-to-r from-slate-50/80 to-white flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                   {/* Stats Cards */}
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                     <div className="bg-white p-3 rounded-xl border border-slate-200">
                       <div className="text-xs text-slate-500 font-medium">Total Rows</div>
                       <div className="text-xl font-bold text-slate-900">{totalRows}</div>
                     </div>
                     <div className="bg-white p-3 rounded-xl border border-slate-200">
-                      <div className="text-xs text-emerald-600 font-medium">Uploaded Successfully</div>
+                      <div className="text-xs text-emerald-600 font-medium">Saved / New</div>
                       <div className="text-xl font-bold text-emerald-600">{successCount}</div>
+                    </div>
+                    <div className="bg-white p-3 rounded-xl border border-slate-200">
+                      <div className="text-xs text-amber-600 font-medium">Skipped (Duplicate)</div>
+                      <div className="text-xl font-bold text-amber-600">{skippedCount}</div>
                     </div>
                     <div className="bg-white p-3 rounded-xl border border-slate-200">
                       <div className="text-xs text-rose-600 font-medium">Errors / Failed</div>
                       <div className="text-xl font-bold text-rose-600">{errorCount}</div>
                     </div>
                     <div className="bg-white p-3 rounded-xl border border-slate-200">
-                      <div className="text-xs text-amber-600 font-medium">Pending</div>
-                      <div className="text-xl font-bold text-amber-600">{pendingCount}</div>
+                      <div className="text-xs text-slate-600 font-medium">Pending</div>
+                      <div className="text-xl font-bold text-slate-700">{pendingCount}</div>
                     </div>
                   </div>
 
@@ -790,6 +800,11 @@ export default function ExcelUploadPage() {
                             {r.uploadStatus === "success" && (
                               <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                                 ✓ Saved
+                              </span>
+                            )}
+                            {r.uploadStatus === "skipped" && (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200" title="Duplicate record skipped">
+                                ↷ Skipped
                               </span>
                             )}
                             {r.uploadStatus === "error" && (
