@@ -48,7 +48,8 @@ export const sanitizeStudent = (payload: any): SanitizedStudentInput => {
   const rawType = payload.student_type ? String(payload.student_type).trim() : "Regular";
   const isOrphanage = rawType.toLowerCase() === "orphanage";
   const student_type = isOrphanage ? "Orphanage" : (rawType.charAt(0).toUpperCase() + rawType.slice(1).toLowerCase());
-  const status = payload.status ? String(payload.status).trim() : "active";
+  const rawStatus = payload.status ? String(payload.status).trim().toLowerCase() : "active";
+  const status = rawStatus || "active";
   const fee_exempt = isOrphanage ? true : parseBoolean(payload.fee_exempt);
   const admission_date = parseDate(payload.admission_date);
 
@@ -219,7 +220,7 @@ export const fetchStudentsList = async (page: number = 1, limit: number = 20, q?
 export const computeStudentStats = async () => {
   const [total, active, feeExempt, classBreakdown] = await Promise.all([
     Student.countDocuments(),
-    Student.countDocuments({ status: "active" }),
+    Student.countDocuments({ status: { $regex: /^active$/i } }),
     Student.countDocuments({ fee_exempt: true }),
     Student.aggregate([
       { $group: { _id: "$class_name", count: { $sum: 1 } } },

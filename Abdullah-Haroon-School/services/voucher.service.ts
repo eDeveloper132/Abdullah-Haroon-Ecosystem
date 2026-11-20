@@ -69,8 +69,10 @@ export const generateMonthlyVouchers = async (
   const monthIndex = parseInt(monthStr, 10) - 1; // 0-based
   const cleanYearMonth = `${yearStr}${monthStr}`;
 
-  // Query all active students
-  const activeStudents = await Student.find({ status: "active" }).sort({ class_name: 1, section: 1, gr_number: 1 });
+  // Query all active students (case-insensitive for safety)
+  const activeStudents = await Student.find({
+    status: { $regex: /^active$/i },
+  }).sort({ class_name: 1, section: 1, gr_number: 1 });
 
   // Query global class fee structures
   const feeStructures = await FeeStructure.find().lean();
