@@ -1,0 +1,36 @@
+import { type Document, type Model } from "mongoose";
+export interface IAuditLog {
+    timestamp: Date;
+    user_id: string;
+    action: string;
+    note?: string;
+}
+export interface IFeeVoucher extends Document {
+    voucher_no: string;
+    receipt_no?: string;
+    gr_number: string;
+    student_name: string;
+    father_name: string;
+    class_name: string;
+    section: string;
+    student_type: "Regular" | "Orphanage" | string;
+    billing_month: string;
+    issue_date: Date;
+    due_date: Date;
+    due_day_of_month: number;
+    base_fee: number;
+    arrears_amount: number;
+    late_fee_amount: number;
+    late_fee_applied: number;
+    total_payable_before_due: number;
+    total_payable_after_due: number;
+    payment_status: "Unpaid" | "Paid" | "Exempt";
+    paid_date?: Date | null;
+    collected_by?: string;
+    notes?: string;
+    audit_logs: IAuditLog[];
+    createdAt: Date;
+    updatedAt: Date;
+}
+export declare const FeeVoucher: Model<IFeeVoucher>;
+//# sourceMappingURL=voucher.model.d.ts.map

@@ -48,6 +48,13 @@ const StudentSchema = new Schema({
 }, {
     timestamps: true,
 });
+// Enforce core business rule: Orphanage students are fee_exempt
+StudentSchema.pre("save", function () {
+    if (this.student_type && this.student_type.toLowerCase() === "orphanage") {
+        this.fee_exempt = true;
+        this.student_type = "Orphanage";
+    }
+});
 export const Student = mongoose.models.Student || mongoose.model("Student", StudentSchema);
 export default Student;
 //# sourceMappingURL=student.model.js.map

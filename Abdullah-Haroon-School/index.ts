@@ -4,6 +4,7 @@ import bodyParser from "body-parser";
 import chalk from "chalk";
 import uploadDataRouter from "./routes/data.route.js";
 import uploadFeeRouter from "./routes/fee.route.js";
+import voucherRouter from "./routes/voucher.route.js";
 import dotenv from "dotenv";
 import { connectDB } from "./db/mongoose.js";
 
@@ -24,6 +25,9 @@ app.use("/api/data", uploadDataRouter);
 
 // Fee structure routes
 app.use("/api/fee", uploadFeeRouter);
+
+// Fee voucher and billing routes
+app.use("/api/vouchers", voucherRouter);
 
 const PORT = process.env.PORT || 3500;
 

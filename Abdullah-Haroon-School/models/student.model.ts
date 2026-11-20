@@ -67,6 +67,14 @@ const StudentSchema: Schema<IStudent> = new Schema(
   }
 );
 
+// Enforce core business rule: Orphanage students are fee_exempt
+StudentSchema.pre("save", function () {
+  if (this.student_type && this.student_type.toLowerCase() === "orphanage") {
+    this.fee_exempt = true;
+    this.student_type = "Orphanage";
+  }
+});
+
 export const Student: Model<IStudent> =
   mongoose.models.Student || mongoose.model<IStudent>("Student", StudentSchema);
 

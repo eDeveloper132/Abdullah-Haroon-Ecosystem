@@ -1,0 +1,326 @@
+"use client";
+
+import React, { useState, useEffect } from "react";
+import type { FeeVoucherRecord, VoucherStatsData } from "../../types/voucher";
+import {
+  generateVouchersApi,
+  getVouchersApi,
+  getVoucherStatsApi,
+} from "../../services/api/voucherApi";
+import { Navbar } from "../../components/common/Navbar";
+import { VoucherStatsCards } from "../../components/vouchers/VoucherStatsCards";
+import { VoucherTable } from "../../components/vouchers/VoucherTable";
+import { Voucher3PartStrip } from "../../components/vouchers/Voucher3PartStrip";
+import { FeeCollectionModal } from "../../components/vouchers/FeeCollectionModal";
+
+const getDefaultMonth = (): string => {
+  const d = new Date();
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  return `${year}-${month}`;
+};
+
+export default function VouchersPage() {
+  const [billingMonth, setBillingMonth] = useState<string>(getDefaultMonth());
+  const [selectedClass, setSelectedClass] = useState<string>("all");
+  const [selectedStatus, setSelectedStatus] = useState<string>("all");
+  const [searchQuery, setSearchQuery] = useState<string>("");
+  const [activeTab, setActiveTab] = useState<"ledger" | "print-preview">("ledger");
+
+  const [vouchers, setVouchers] = useState<FeeVoucherRecord[]>([]);
+  const [stats, setStats] = useState<VoucherStatsData | null>(null);
+  const [loading, setLoading] = useState<boolean>(false);
+  const [generating, setGenerating] = useState<boolean>(false);
+  const [generationMsg, setGenerationMsg] = useState<string>("");
+
+  // Print view state (single voucher or all filtered vouchers)
+  const [voucherToPrint, setVoucherToPrint] = useState<FeeVoucherRecord | null>(null);
+
+  // Collect modal state
+  const [isCollectModalOpen, setIsCollectModalOpen] = useState<boolean>(false);
+  const [voucherToCollect, setVoucherToCollect] = useState<FeeVoucherRecord | null>(null);
+
+  useEffect(() => {
+    loadVouchers();
+    loadStats();
+  }, [billingMonth, selectedClass, selectedStatus]);
+
+  const loadVouchers = async () => {
+    setLoading(true);
+    const res = await getVouchersApi({
+      billingMonth,
+      class_name: selectedClass,
+      status: selectedStatus,
+      q: searchQuery,
+      limit: 100,
+    });
+    if (res.success) {
+      setVouchers(res.data);
+    }
+    setLoading(false);
+  };
+
+  const loadStats = async () => {
+    const res = await getVoucherStatsApi(billingMonth);
+    if (res.success && res.stats) {
+      setStats(res.stats);
+    }
+  };
+
+  // Step 3: Trigger One-Click Bulk Monthly Voucher Generation
+  const handleBulkGenerate = async () => {
+    const confirmGen = confirm(
+      `Generate monthly vouchers for all active students for billing cycle "${billingMonth}"?`
+    );
+    if (!confirmGen) return;
+
+    setGenerating(true);
+    setGenerationMsg("");
+
+    const res = await generateVouchersApi({
+      billingMonth,
+      userId: "ADMIN",
+    });
+
+    setGenerating(false);
+    if (res.success) {
+      setGenerationMsg(res.message);
+      loadVouchers();
+      loadStats();
+    } else {
+      alert("Error: " + res.message);
+    }
+  };
+
+  const handlePrintAll = () => {
+    setVoucherToPrint(null);
+    setActiveTab("print-preview");
+    setTimeout(() => {
+      window.print();
+    }, 300);
+  };
+
+  const handlePrintSingle = (v: FeeVoucherRecord) => {
+    setVoucherToPrint(v);
+    setActiveTab("print-preview");
+    setTimeout(() => {
+      window.print();
+    }, 300);
+  };
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-zinc-100 to-emerald-50/20 text-slate-900">
+      <div className="print:hidden">
+        <Navbar />
+      </div>
+
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+        {/* Top Title & Quick Actions */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 print:hidden">
+          <div>
+            <h2 className="text-xl font-bold tracking-tight text-slate-900">
+              Fee Voucher & Billing Management
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Automated monthly billing, arrears roll-over, 3-part strip voucher printing, and fee collection.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={handleBulkGenerate}
+              disabled={generating}
+              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold transition-all shadow-md shadow-emerald-600/20 flex items-center gap-2 cursor-pointer disabled:opacity-50"
+            >
+              <svg className={`w-3.5 h-3.5 ${generating ? "animate-spin" : ""}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+              </svg>
+              {generating ? "Generating..." : "One-Click Bulk Generate"}
+            </button>
+
+            <button
+              onClick={() => {
+                setVoucherToCollect(null);
+                setIsCollectModalOpen(true);
+              }}
+              className="px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-semibold transition-all shadow-md flex items-center gap-2 cursor-pointer"
+            >
+              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" />
+              </svg>
+              Cashier Desk
+            </button>
+          </div>
+        </div>
+
+        {generationMsg && (
+          <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs font-medium text-emerald-800 flex items-center justify-between print:hidden">
+            <span>✓ {generationMsg}</span>
+            <button onClick={() => setGenerationMsg("")} className="text-emerald-600 hover:text-emerald-900 cursor-pointer">✕</button>
+          </div>
+        )}
+
+        {/* 5 Stats Cards */}
+        <VoucherStatsCards stats={stats} />
+
+        {/* Filter Bar & Tabs */}
+        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs space-y-3 print:hidden">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                onClick={() => setActiveTab("ledger")}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                  activeTab === "ledger"
+                    ? "bg-emerald-600 text-white shadow-2xs"
+                    : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                }`}
+              >
+                Voucher Ledger Table
+              </button>
+              <button
+                onClick={() => {
+                  setVoucherToPrint(null);
+                  setActiveTab("print-preview");
+                }}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                  activeTab === "print-preview"
+                    ? "bg-emerald-600 text-white shadow-2xs"
+                    : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                }`}
+              >
+                3-Part Strip Printable Vouchers
+              </button>
+            </div>
+
+            {activeTab === "print-preview" && vouchers.length > 0 && (
+              <button
+                onClick={() => window.print()}
+                className="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 shadow-2xs cursor-pointer"
+              >
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+                </svg>
+                Print Now
+              </button>
+            )}
+          </div>
+
+          {/* Filters row */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-slate-100">
+            <div>
+              <label className="block text-[10px] font-semibold text-slate-500 uppercase mb-0.5">Billing Month</label>
+              <input
+                type="month"
+                value={billingMonth}
+                onChange={(e) => setBillingMonth(e.target.value)}
+                className="w-full text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 font-medium text-slate-800"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[10px] font-semibold text-slate-500 uppercase mb-0.5">Filter Class</label>
+              <select
+                value={selectedClass}
+                onChange={(e) => setSelectedClass(e.target.value)}
+                className="w-full text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 font-medium text-slate-800"
+              >
+                <option value="all">All Classes</option>
+                <option value="Nursery">Nursery</option>
+                <option value="Prep">Prep</option>
+                <option value="Class 1">Class 1</option>
+                <option value="Class 2">Class 2</option>
+                <option value="Class 3">Class 3</option>
+                <option value="Class 4">Class 4</option>
+                <option value="Class 5">Class 5</option>
+                <option value="Class 6">Class 6</option>
+                <option value="Class 7">Class 7</option>
+                <option value="Class 8">Class 8</option>
+                <option value="Class 9">Class 9</option>
+                <option value="Class 10">Class 10</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[10px] font-semibold text-slate-500 uppercase mb-0.5">Payment Status</label>
+              <select
+                value={selectedStatus}
+                onChange={(e) => setSelectedStatus(e.target.value)}
+                className="w-full text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 font-medium text-slate-800"
+              >
+                <option value="all">All Statuses</option>
+                <option value="Unpaid">Unpaid</option>
+                <option value="Paid">Paid</option>
+                <option value="Exempt">Exempt (Orphanage)</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[10px] font-semibold text-slate-500 uppercase mb-0.5">Search GR / Name</label>
+              <input
+                type="text"
+                placeholder="Search..."
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  loadVouchers();
+                }}
+                className="w-full text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-800"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Tab 1: Ledger Table */}
+        {activeTab === "ledger" && (
+          <VoucherTable
+            vouchers={vouchers}
+            loading={loading}
+            onSelectVoucherForPrint={handlePrintSingle}
+            onSelectVoucherForCollect={(v) => {
+              setVoucherToCollect(v);
+              setIsCollectModalOpen(true);
+            }}
+          />
+        )}
+
+        {/* Tab 2: 3-Part Strip Printable View */}
+        {activeTab === "print-preview" && (
+          <div className="space-y-6">
+            <div className="flex items-center justify-between bg-emerald-50 p-3.5 rounded-xl border border-emerald-200 text-xs text-emerald-800 print:hidden">
+              <span>
+                Standard 3-Part Strip Layout (Bank Copy, School Copy, Student Copy). Sorted class-wise and section-wise as per specification.
+              </span>
+              <button
+                onClick={handlePrintAll}
+                className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-semibold cursor-pointer"
+              >
+                Print All ({vouchers.length})
+              </button>
+            </div>
+
+            {voucherToPrint ? (
+              <Voucher3PartStrip voucher={voucherToPrint} />
+            ) : vouchers.length === 0 ? (
+              <div className="p-12 text-center text-slate-400 bg-white rounded-2xl border border-slate-200">
+                No vouchers to display. Select a billing month or generate vouchers.
+              </div>
+            ) : (
+              vouchers.map((v) => <Voucher3PartStrip key={v._id} voucher={v} />)
+            )}
+          </div>
+        )}
+      </main>
+
+      {/* Fee Collection & Digital Receipt Modal */}
+      <FeeCollectionModal
+        isOpen={isCollectModalOpen}
+        onClose={() => setIsCollectModalOpen(false)}
+        initialVoucher={voucherToCollect}
+        onSuccess={() => {
+          loadVouchers();
+          loadStats();
+        }}
+      />
+    </div>
+  );
+}

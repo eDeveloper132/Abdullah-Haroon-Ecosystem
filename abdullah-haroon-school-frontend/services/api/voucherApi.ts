@@ -1,0 +1,138 @@
+import type {
+  FeeVoucherRecord,
+  VoucherStatsData,
+  VoucherGenerationResult,
+  CollectFeePayload,
+  CollectFeeResponse,
+} from "../../types/voucher";
+
+const getBaseUrl = (): string => {
+  if (process.env.NEXT_PUBLIC_BACKEND_URL) {
+    return process.env.NEXT_PUBLIC_BACKEND_URL.replace(/\/+$/, "");
+  }
+  return "https://abdullah-haroon-school-backend.vercel.app";
+};
+
+/**
+ * Step 3: Trigger One-Click Bulk Monthly Voucher Generation
+ */
+export const generateVouchersApi = async (params: {
+  billingMonth?: string;
+  dueDayOverride?: number;
+  userId?: string;
+} = {}): Promise<{ success: boolean; message: string; result?: VoucherGenerationResult }> => {
+  const baseUrl = getBaseUrl();
+  try {
+    const res = await fetch(`${baseUrl}/api/vouchers/generate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(params),
+    });
+    const data = await res.json();
+    return data;
+  } catch (err: any) {
+    return {
+      success: false,
+      message: err.message || "Failed to generate monthly vouchers.",
+    };
+  }
+};
+
+/**
+ * Step 4: Fetch list of vouchers (sorted for printing or review)
+ */
+export const getVouchersApi = async (params: {
+  billingMonth?: string;
+  class_name?: string;
+  section?: string;
+  status?: string;
+  q?: string;
+  page?: number;
+  limit?: number;
+} = {}): Promise<{
+  success: boolean;
+  data: FeeVoucherRecord[];
+  total: number;
+  page: number;
+  totalPages: number;
+  count: number;
+  message?: string;
+}> => {
+  const baseUrl = getBaseUrl();
+  const searchParams = new URLSearchParams();
+  if (params.billingMonth) searchParams.set("billingMonth", params.billingMonth);
+  if (params.class_name && params.class_name !== "all") searchParams.set("class_name", params.class_name);
+  if (params.section && params.section !== "all") searchParams.set("section", params.section);
+  if (params.status && params.status !== "all") searchParams.set("status", params.status);
+  if (params.q) searchParams.set("q", params.q);
+  if (params.page) searchParams.set("page", String(params.page));
+  if (params.limit) searchParams.set("limit", String(params.limit));
+
+  try {
+    const res = await fetch(`${baseUrl}/api/vouchers/list?${searchParams.toString()}`);
+    const data = await res.json();
+    return {
+      success: res.ok && data.success !== false,
+      data: data.data || [],
+      total: data.total || 0,
+      page: data.page || 1,
+      totalPages: data.totalPages || 1,
+      count: data.count || 0,
+      message: data.message,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      data: [],
+      total: 0,
+      page: 1,
+      totalPages: 1,
+      count: 0,
+      message: err.message || "Failed to load vouchers.",
+    };
+  }
+};
+
+/**
+ * Step 5: Collect fee and generate digital receipt
+ */
+export const collectFeeApi = async (payload: CollectFeePayload): Promise<CollectFeeResponse> => {
+  const baseUrl = getBaseUrl();
+  try {
+    const res = await fetch(`${baseUrl}/api/vouchers/collect`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    return data;
+  } catch (err: any) {
+    return {
+      success: false,
+      message: err.message || "Network error while collecting fee payment.",
+    };
+  }
+};
+
+/**
+ * Fetch voucher statistics
+ */
+export const getVoucherStatsApi = async (
+  billingMonth?: string
+): Promise<{ success: boolean; stats?: VoucherStatsData; message?: string }> => {
+  const baseUrl = getBaseUrl();
+  const url = billingMonth
+    ? `${baseUrl}/api/vouchers/stats?billingMonth=${encodeURIComponent(billingMonth)}`
+    : `${baseUrl}/api/vouchers/stats`;
+
+  try {
+    const res = await fetch(url);
+    const data = await res.json();
+    return data;
+  } catch (err: any) {
+    return {
+      success: false,
+      message: err.message || "Failed to load voucher statistics.",
+    };
+  }
+};

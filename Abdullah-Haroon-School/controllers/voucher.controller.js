@@ -1,0 +1,123 @@
+import { connectDB } from "../db/mongoose.js";
+import { generateMonthlyVouchers, collectFee, fetchVouchers, computeVoucherStats, } from "../services/voucher.service.js";
+/**
+ * POST /api/vouchers/generate
+ * One-Click Bulk Monthly Voucher Generation
+ */
+export const generateVouchersHandler = async (req, res) => {
+    try {
+        await connectDB();
+        const { billingMonth, dueDayOverride, userId } = req.body || {};
+        const result = await generateMonthlyVouchers({
+            billingMonth,
+            dueDayOverride,
+            userId,
+        });
+        res.status(200).json({
+            success: true,
+            message: `Successfully generated ${result.generatedCount} fee vouchers for ${result.billingMonth} (${result.exemptCount} exempt, ${result.skippedCount} already existed).`,
+            result,
+        });
+    }
+    catch (error) {
+        console.error("Error generating monthly vouchers:", error);
+        res.status(500).json({
+            success: false,
+            message: error.message || "Failed to generate monthly vouchers.",
+        });
+    }
+};
+/**
+ * GET /api/vouchers/list
+ * Fetch vouchers with class, section, status, search filtering, and printing sort
+ */
+export const listVouchersHandler = async (req, res) => {
+    try {
+        await connectDB();
+        const billingMonth = req.query.billingMonth ? String(req.query.billingMonth).trim() : undefined;
+        const class_name = req.query.class_name ? String(req.query.class_name).trim() : undefined;
+        const section = req.query.section ? String(req.query.section).trim() : undefined;
+        const status = req.query.status ? String(req.query.status).trim() : undefined;
+        const q = req.query.q ? String(req.query.q).trim() : undefined;
+        const page = parseInt(String(req.query.page || "1"), 10);
+        const limit = parseInt(String(req.query.limit || "50"), 10);
+        const result = await fetchVouchers({
+            billingMonth,
+            class_name,
+            section,
+            status,
+            q,
+            page,
+            limit,
+        });
+        res.status(200).json({
+            success: true,
+            ...result,
+        });
+    }
+    catch (error) {
+        console.error("Error listing vouchers:", error);
+        res.status(500).json({
+            success: false,
+            message: error.message || "Failed to retrieve vouchers.",
+        });
+    }
+};
+/**
+ * POST /api/vouchers/collect
+ * Fee Collection & Digital Receipt Generation (REC-YYYYMM-XXX)
+ */
+export const collectFeeHandler = async (req, res) => {
+    try {
+        await connectDB();
+        const { voucher_no, gr_number, operatorId, postingDate, billingMonth } = req.body || {};
+        const target = voucher_no || gr_number;
+        if (!target) {
+            res.status(400).json({
+                success: false,
+                message: "Either voucher_no or gr_number is required to collect fee.",
+            });
+            return;
+        }
+        const result = await collectFee(String(target), {
+            operatorId,
+            postingDate: postingDate ? new Date(postingDate) : new Date(),
+            billingMonth,
+        });
+        if (!result.success) {
+            res.status(400).json(result);
+            return;
+        }
+        res.status(200).json(result);
+    }
+    catch (error) {
+        console.error("Error collecting fee payment:", error);
+        res.status(500).json({
+            success: false,
+            message: error.message || "Failed to process fee collection.",
+        });
+    }
+};
+/**
+ * GET /api/vouchers/stats
+ * Aggregate voucher metrics (Total billed, collected, arrears, exempt)
+ */
+export const voucherStatsHandler = async (req, res) => {
+    try {
+        await connectDB();
+        const billingMonth = req.query.billingMonth ? String(req.query.billingMonth).trim() : undefined;
+        const stats = await computeVoucherStats(billingMonth);
+        res.status(200).json({
+            success: true,
+            stats,
+        });
+    }
+    catch (error) {
+        console.error("Error computing voucher stats:", error);
+        res.status(500).json({
+            success: false,
+            message: error.message || "Failed to compute voucher statistics.",
+        });
+    }
+};
+//# sourceMappingURL=voucher.controller.js.map

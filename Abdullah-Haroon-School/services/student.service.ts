@@ -43,9 +43,13 @@ export const sanitizeStudent = (payload: any): SanitizedStudentInput => {
   const father_name = payload.father_name ? String(payload.father_name).trim() : "";
   const class_name = payload.class_name ? String(payload.class_name).trim() : "";
   const section = payload.section ? String(payload.section).trim() : "A";
-  const student_type = payload.student_type ? String(payload.student_type).trim() : "regular";
+  
+  // Enforce Orphanage rule: If student_type is Orphanage, fee_exempt is strictly true
+  const rawType = payload.student_type ? String(payload.student_type).trim() : "Regular";
+  const isOrphanage = rawType.toLowerCase() === "orphanage";
+  const student_type = isOrphanage ? "Orphanage" : (rawType.charAt(0).toUpperCase() + rawType.slice(1).toLowerCase());
   const status = payload.status ? String(payload.status).trim() : "active";
-  const fee_exempt = parseBoolean(payload.fee_exempt);
+  const fee_exempt = isOrphanage ? true : parseBoolean(payload.fee_exempt);
   const admission_date = parseDate(payload.admission_date);
 
   return {
@@ -54,7 +58,7 @@ export const sanitizeStudent = (payload: any): SanitizedStudentInput => {
     father_name,
     class_name,
     section: section || "A",
-    student_type: student_type || "regular",
+    student_type,
     fee_exempt,
     status: status || "active",
     admission_date,
