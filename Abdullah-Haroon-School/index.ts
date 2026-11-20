@@ -3,8 +3,10 @@ import cors from "cors";
 import bodyParser from "body-parser";
 import chalk from "chalk";
 import uploadDataRouter from "./routes/data.route.js";
+import uploadFeeRouter from "./routes/fee.route.js";
 import dotenv from "dotenv";
 import { connectDB } from "./db/mongoose.js";
+
 const app = express();
 
 dotenv.config();
@@ -17,7 +19,11 @@ app.get("/", (req: Request, res: Response) => {
   res.send("Server is running ...");
 });
 
+// Student routes
 app.use("/api/data", uploadDataRouter);
+
+// Fee structure routes
+app.use("/api/fee", uploadFeeRouter);
 
 const PORT = process.env.PORT || 3500;
 
@@ -27,4 +33,4 @@ if (!process.env.VERCEL) {
   });
 }
 
-export default app;
+export default app;

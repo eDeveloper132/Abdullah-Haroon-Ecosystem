@@ -1,5 +1,6 @@
 import express from "express";
 import { uploadData, getStudents, getStudentStats } from "../controllers/data.controller.js";
+import { uploadFeeData, getFeeStructures, getFeeStats } from "../controllers/fee.controller.js";
 const router = express.Router();
 // Upload student data (single student or array)
 router.post("/upload", uploadData);
@@ -7,5 +8,9 @@ router.post("/upload", uploadData);
 router.get("/students", getStudents);
 // Fetch students stats
 router.get("/stats", getStudentStats);
+// Alternative endpoints under /api/data for fee
+router.post("/fee/upload", uploadFeeData);
+router.get("/fee/list", getFeeStructures);
+router.get("/fee/stats", getFeeStats);
 export default router;
 //# sourceMappingURL=data.route.js.map
