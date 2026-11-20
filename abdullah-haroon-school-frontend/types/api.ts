@@ -26,6 +26,9 @@ export interface GetStudentsResponse {
 
 export interface GetFeeStructuresResponse {
   success: boolean;
+  total?: number;
+  page?: number;
+  totalPages?: number;
   count: number;
   data: FeeStructureRecord[];
   message?: string;

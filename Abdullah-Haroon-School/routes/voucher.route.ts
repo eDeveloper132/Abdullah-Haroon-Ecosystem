@@ -4,6 +4,7 @@ import {
   listVouchersHandler,
   collectFeeHandler,
   voucherStatsHandler,
+  deleteVoucherHandler,
 } from "../controllers/voucher.controller.js";
 
 const router = express.Router();
@@ -19,5 +20,8 @@ router.post("/collect", collectFeeHandler);
 
 // Aggregate stats (Billed, Collected, Pending, Exempt)
 router.get("/stats", voucherStatsHandler);
+
+// Delete voucher
+router.delete("/:id", deleteVoucherHandler);
 
 export default router;

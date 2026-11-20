@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef } from "react";
 import * as XLSX from "xlsx";
 import type { ParsedStudentRow, StudentRecord, StudentStatsData, StudentPayload } from "../../types/student";
 import { parseStudentWorksheet } from "../../utils/excelParser";
-import { uploadStudentApi, getStudentsApi, getStudentStatsApi } from "../../services/api/studentApi";
+import { uploadStudentApi, getStudentsApi, getStudentStatsApi, deleteStudentApi } from "../../services/api/studentApi";
 import { Navbar } from "../../components/common/Navbar";
 import { StudentDropzone } from "../../components/student-upload/StudentDropzone";
 import { StudentStatsPanel } from "../../components/student-upload/StudentStatsPanel";
@@ -35,6 +35,7 @@ export default function ExcelUploadPage() {
   const [dbSearch, setDbSearch] = useState<string>("");
   const [dbLoading, setDbLoading] = useState<boolean>(false);
   const [dbStats, setDbStats] = useState<StudentStatsData | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const cancelRef = useRef<boolean>(false);
   const pauseRef = useRef<boolean>(false);
@@ -52,6 +53,22 @@ export default function ExcelUploadPage() {
     const res = await getStudentStatsApi();
     if (res.success && res.stats) {
       setDbStats(res.stats);
+    }
+  };
+
+  const handleDeleteStudent = async (id: string, name: string, gr: string) => {
+    const confirmed = confirm(`Are you sure you want to delete student "${name}" (GR #${gr})?`);
+    if (!confirmed) return;
+
+    setDeletingId(id);
+    const res = await deleteStudentApi(id);
+    setDeletingId(null);
+
+    if (res.success) {
+      fetchDatabaseStudents(dbPage, dbSearch);
+      fetchStats();
+    } else {
+      alert("Error: " + res.message);
     }
   };
 
@@ -276,6 +293,7 @@ export default function ExcelUploadPage() {
             loading={dbLoading}
             search={dbSearch}
             stats={dbStats}
+            deletingId={deletingId}
             onSearchChange={(q) => {
               setDbSearch(q);
               fetchDatabaseStudents(1, q);
@@ -285,6 +303,7 @@ export default function ExcelUploadPage() {
               fetchDatabaseStudents(dbPage, dbSearch);
               fetchStats();
             }}
+            onDeleteStudent={handleDeleteStudent}
           />
         )}
       </main>

@@ -1,5 +1,5 @@
 import express from "express";
-import { generateVouchersHandler, listVouchersHandler, collectFeeHandler, voucherStatsHandler, } from "../controllers/voucher.controller.js";
+import { generateVouchersHandler, listVouchersHandler, collectFeeHandler, voucherStatsHandler, deleteVoucherHandler, } from "../controllers/voucher.controller.js";
 const router = express.Router();
 // Step 3: One-Click Bulk Monthly Voucher Generation
 router.post("/generate", generateVouchersHandler);
@@ -9,5 +9,7 @@ router.get("/list", listVouchersHandler);
 router.post("/collect", collectFeeHandler);
 // Aggregate stats (Billed, Collected, Pending, Exempt)
 router.get("/stats", voucherStatsHandler);
+// Delete voucher
+router.delete("/:id", deleteVoucherHandler);
 export default router;
 //# sourceMappingURL=voucher.route.js.map

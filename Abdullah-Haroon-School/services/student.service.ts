@@ -236,3 +236,30 @@ export const computeStudentStats = async () => {
     classBreakdown,
   };
 };
+
+/**
+ * Delete a student record by MongoDB ID or GR Number
+ */
+export const deleteStudentById = async (idOrGr: string) => {
+  let deleted = null;
+  if (idOrGr.match(/^[0-9a-fA-F]{24}$/)) {
+    deleted = await Student.findByIdAndDelete(idOrGr);
+  }
+  if (!deleted) {
+    deleted = await Student.findOneAndDelete({ gr_number: idOrGr.trim() });
+  }
+
+  if (!deleted) {
+    return {
+      success: false,
+      message: `Student with identifier "${idOrGr}" not found.`,
+      data: null,
+    };
+  }
+
+  return {
+    success: true,
+    message: `Student ${deleted.student_name} (GR #${deleted.gr_number}) successfully deleted.`,
+    data: deleted,
+  };
+};

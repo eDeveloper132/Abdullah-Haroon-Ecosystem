@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef } from "react";
 import * as XLSX from "xlsx";
 import type { ParsedFeeRow, FeeStructureRecord, FeeStatsData, FeePayload } from "../../types/fee";
 import { parseFeeWorksheet } from "../../utils/excelParser";
-import { uploadFeeApi, getFeeStructuresApi, getFeeStatsApi } from "../../services/api/feeApi";
+import { uploadFeeApi, getFeeStructuresApi, getFeeStatsApi, deleteFeeStructureApi } from "../../services/api/feeApi";
 import { Navbar } from "../../components/common/Navbar";
 import { FeeDropzone } from "../../components/fee-upload/FeeDropzone";
 import { FeeStatsPanel } from "../../components/fee-upload/FeeStatsPanel";
@@ -30,9 +30,12 @@ export default function FeeUploadPage() {
 
   // Database records state
   const [dbFees, setDbFees] = useState<FeeStructureRecord[]>([]);
+  const [dbTotal, setDbTotal] = useState<number>(0);
+  const [dbPage, setDbPage] = useState<number>(1);
   const [dbSearch, setDbSearch] = useState<string>("");
   const [dbLoading, setDbLoading] = useState<boolean>(false);
   const [dbStats, setDbStats] = useState<FeeStatsData | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const cancelRef = useRef<boolean>(false);
   const pauseRef = useRef<boolean>(false);
@@ -41,7 +44,7 @@ export default function FeeUploadPage() {
 
   useEffect(() => {
     if (activeTab === "database") {
-      fetchDatabaseFees();
+      fetchDatabaseFees(1, dbSearch);
       fetchFeeStats();
     }
   }, [activeTab]);
@@ -53,13 +56,31 @@ export default function FeeUploadPage() {
     }
   };
 
-  const fetchDatabaseFees = async () => {
+  const fetchDatabaseFees = async (page: number = 1, q: string = dbSearch) => {
     setDbLoading(true);
-    const res = await getFeeStructuresApi();
+    const res = await getFeeStructuresApi({ page, limit: 15, q });
     if (res.success) {
       setDbFees(res.data);
+      setDbTotal(res.total || res.count || res.data.length);
+      setDbPage(res.page || page);
     }
     setDbLoading(false);
+  };
+
+  const handleDeleteFee = async (id: string, className: string) => {
+    const confirmed = confirm(`Are you sure you want to delete fee structure for "${className}"?`);
+    if (!confirmed) return;
+
+    setDeletingId(id);
+    const res = await deleteFeeStructureApi(id);
+    setDeletingId(null);
+
+    if (res.success) {
+      fetchDatabaseFees(dbPage, dbSearch);
+      fetchFeeStats();
+    } else {
+      alert("Error: " + res.message);
+    }
   };
 
   const processExcelFile = async (file: File) => {
@@ -266,14 +287,23 @@ export default function FeeUploadPage() {
         ) : (
           <FeeDatabaseView
             feeList={dbFees}
+            total={dbTotal}
+            page={dbPage}
+            totalPages={Math.ceil(dbTotal / 15) || 1}
             loading={dbLoading}
             search={dbSearch}
             stats={dbStats}
-            onSearchChange={setDbSearch}
+            deletingId={deletingId}
+            onSearchChange={(q) => {
+              setDbSearch(q);
+              fetchDatabaseFees(1, q);
+            }}
+            onPageChange={(p) => fetchDatabaseFees(p, dbSearch)}
             onRefresh={() => {
-              fetchDatabaseFees();
+              fetchDatabaseFees(dbPage, dbSearch);
               fetchFeeStats();
             }}
+            onDeleteFee={handleDeleteFee}
           />
         )}
       </main>

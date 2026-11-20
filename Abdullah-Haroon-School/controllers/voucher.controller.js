@@ -1,5 +1,5 @@
 import { connectDB } from "../db/mongoose.js";
-import { generateMonthlyVouchers, collectFee, fetchVouchers, computeVoucherStats, } from "../services/voucher.service.js";
+import { generateMonthlyVouchers, collectFee, fetchVouchers, computeVoucherStats, deleteVoucherById, } from "../services/voucher.service.js";
 /**
  * POST /api/vouchers/generate
  * One-Click Bulk Monthly Voucher Generation
@@ -117,6 +117,37 @@ export const voucherStatsHandler = async (req, res) => {
         res.status(500).json({
             success: false,
             message: error.message || "Failed to compute voucher statistics.",
+        });
+    }
+};
+/**
+ * DELETE /api/vouchers/:id
+ * Delete a fee voucher by ID or voucher number
+ */
+export const deleteVoucherHandler = async (req, res) => {
+    try {
+        await connectDB();
+        const rawId = req.params.id;
+        const id = Array.isArray(rawId) ? rawId[0] : rawId;
+        if (!id) {
+            res.status(400).json({
+                success: false,
+                message: "Voucher ID or voucher number parameter is required.",
+            });
+            return;
+        }
+        const result = await deleteVoucherById(id);
+        if (!result.success) {
+            res.status(404).json(result);
+            return;
+        }
+        res.status(200).json(result);
+    }
+    catch (error) {
+        console.error("Error in deleteVoucherHandler:", error);
+        res.status(500).json({
+            success: false,
+            message: error.message || "Failed to delete fee voucher.",
         });
     }
 };

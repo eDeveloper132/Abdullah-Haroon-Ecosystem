@@ -450,3 +450,30 @@ export const computeVoucherStats = async (billingMonth?: string) => {
     totalPending: stats.totalArrears || 0,
   };
 };
+
+/**
+ * Delete a voucher by MongoDB ID or Voucher Number
+ */
+export const deleteVoucherById = async (idOrVoucherNo: string) => {
+  let deleted = null;
+  if (idOrVoucherNo.match(/^[0-9a-fA-F]{24}$/)) {
+    deleted = await FeeVoucher.findByIdAndDelete(idOrVoucherNo);
+  }
+  if (!deleted) {
+    deleted = await FeeVoucher.findOneAndDelete({ voucher_no: idOrVoucherNo.trim() });
+  }
+
+  if (!deleted) {
+    return {
+      success: false,
+      message: `Fee voucher with identifier "${idOrVoucherNo}" not found.`,
+      data: null,
+    };
+  }
+
+  return {
+    success: true,
+    message: `Voucher #${deleted.voucher_no} for ${deleted.student_name} (${deleted.gr_number}) successfully deleted.`,
+    data: deleted,
+  };
+};

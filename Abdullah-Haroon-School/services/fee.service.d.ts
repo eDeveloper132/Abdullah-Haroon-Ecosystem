@@ -48,15 +48,36 @@ export declare const saveFeeOrSkip: (feeData: SanitizedFeeInput) => Promise<FeeP
  */
 export declare const processBatchFees: (items: any[]) => Promise<BatchFeeResult>;
 /**
- * Fetch list of fee structures
+ * Fetch list of fee structures with pagination and search
  */
-export declare const fetchFeeList: () => Promise<{
+export declare const fetchFeeList: (page?: number, limit?: number, q?: string) => Promise<{
     data: (IFeeStructure & Required<{
         _id: import("mongoose").Types.ObjectId;
     }> & {
         __v: number;
     })[];
+    total: number;
+    page: number;
+    totalPages: number;
     count: number;
+}>;
+/**
+ * Delete a fee structure record by MongoDB ID or class name
+ */
+export declare const deleteFeeById: (idOrClass: string) => Promise<{
+    success: boolean;
+    message: string;
+    data: null;
+} | {
+    success: boolean;
+    message: string;
+    data: import("mongoose").Document<unknown, {}, IFeeStructure, {}, import("mongoose").DefaultSchemaOptions> & IFeeStructure & Required<{
+        _id: import("mongoose").Types.ObjectId;
+    }> & {
+        __v: number;
+    } & {
+        id: string;
+    };
 }>;
 /**
  * Compute aggregate fee stats

@@ -11,9 +11,11 @@ interface StudentDatabaseViewProps {
   loading: boolean;
   search: string;
   stats: StudentStatsData | null;
+  deletingId?: string | null;
   onSearchChange: (q: string) => void;
   onPageChange: (newPage: number) => void;
   onRefresh: () => void;
+  onDeleteStudent: (id: string, name: string, gr: string) => void;
 }
 
 export const StudentDatabaseView: React.FC<StudentDatabaseViewProps> = ({
@@ -24,9 +26,11 @@ export const StudentDatabaseView: React.FC<StudentDatabaseViewProps> = ({
   loading,
   search,
   stats,
+  deletingId,
   onSearchChange,
   onPageChange,
   onRefresh,
+  onDeleteStudent,
 }) => {
   return (
     <div className="space-y-6">
@@ -109,12 +113,13 @@ export const StudentDatabaseView: React.FC<StudentDatabaseViewProps> = ({
                 <th className="py-3 px-4">Fee Exemption</th>
                 <th className="py-3 px-4">Status</th>
                 <th className="py-3 px-4">Admission Date</th>
+                <th className="py-3 px-4 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan={9} className="py-12 text-center text-slate-400">
+                  <td colSpan={10} className="py-12 text-center text-slate-400">
                     <div className="inline-flex items-center gap-2">
                       <span className="w-4 h-4 rounded-full border-2 border-emerald-500 border-t-transparent animate-spin" />
                       Loading records...
@@ -123,7 +128,7 @@ export const StudentDatabaseView: React.FC<StudentDatabaseViewProps> = ({
                 </tr>
               ) : students.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="py-12 text-center text-slate-400">
+                  <td colSpan={10} className="py-12 text-center text-slate-400">
                     No student records found in database.
                   </td>
                 </tr>
@@ -162,6 +167,19 @@ export const StudentDatabaseView: React.FC<StudentDatabaseViewProps> = ({
                     </td>
                     <td className="py-3 px-4 font-mono text-slate-500 text-[11px]">
                       {s.admission_date ? new Date(s.admission_date).toLocaleDateString() : "—"}
+                    </td>
+                    <td className="py-3 px-4 text-right">
+                      <button
+                        onClick={() => onDeleteStudent(s._id, s.student_name, s.gr_number)}
+                        disabled={deletingId === s._id}
+                        title="Delete Student Record"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-semibold transition-all cursor-pointer disabled:opacity-50"
+                      >
+                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                        </svg>
+                        {deletingId === s._id ? "Deleting..." : "Delete"}
+                      </button>
                     </td>
                   </tr>
                 ))

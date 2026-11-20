@@ -15,7 +15,8 @@ export const sanitizeStudent = (payload) => {
     const rawType = payload.student_type ? String(payload.student_type).trim() : "Regular";
     const isOrphanage = rawType.toLowerCase() === "orphanage";
     const student_type = isOrphanage ? "Orphanage" : (rawType.charAt(0).toUpperCase() + rawType.slice(1).toLowerCase());
-    const status = payload.status ? String(payload.status).trim() : "active";
+    const rawStatus = payload.status ? String(payload.status).trim().toLowerCase() : "active";
+    const status = rawStatus || "active";
     const fee_exempt = isOrphanage ? true : parseBoolean(payload.fee_exempt);
     const admission_date = parseDate(payload.admission_date);
     return {
@@ -177,7 +178,7 @@ export const fetchStudentsList = async (page = 1, limit = 20, q) => {
 export const computeStudentStats = async () => {
     const [total, active, feeExempt, classBreakdown] = await Promise.all([
         Student.countDocuments(),
-        Student.countDocuments({ status: "active" }),
+        Student.countDocuments({ status: { $regex: /^active$/i } }),
         Student.countDocuments({ fee_exempt: true }),
         Student.aggregate([
             { $group: { _id: "$class_name", count: { $sum: 1 } } },
@@ -190,6 +191,30 @@ export const computeStudentStats = async () => {
         feeExempt,
         inactive: total - active,
         classBreakdown,
+    };
+};
+/**
+ * Delete a student record by MongoDB ID or GR Number
+ */
+export const deleteStudentById = async (idOrGr) => {
+    let deleted = null;
+    if (idOrGr.match(/^[0-9a-fA-F]{24}$/)) {
+        deleted = await Student.findByIdAndDelete(idOrGr);
+    }
+    if (!deleted) {
+        deleted = await Student.findOneAndDelete({ gr_number: idOrGr.trim() });
+    }
+    if (!deleted) {
+        return {
+            success: false,
+            message: `Student with identifier "${idOrGr}" not found.`,
+            data: null,
+        };
+    }
+    return {
+        success: true,
+        message: `Student ${deleted.student_name} (GR #${deleted.gr_number}) successfully deleted.`,
+        data: deleted,
     };
 };
 //# sourceMappingURL=student.service.js.map

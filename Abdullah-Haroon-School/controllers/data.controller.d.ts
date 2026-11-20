@@ -15,4 +15,9 @@ export declare const getStudents: (req: Request, res: Response) => Promise<void>
  * Aggregate metrics for students
  */
 export declare const getStudentStats: (req: Request, res: Response) => Promise<void>;
+/**
+ * DELETE /api/data/students/:id
+ * Delete a student record by ID or GR Number
+ */
+export declare const deleteStudent: (req: Request, res: Response) => Promise<void>;
 //# sourceMappingURL=data.controller.d.ts.map

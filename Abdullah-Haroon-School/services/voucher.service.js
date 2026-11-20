@@ -28,8 +28,10 @@ export const generateMonthlyVouchers = async (options = {}) => {
     const year = parseInt(yearStr, 10);
     const monthIndex = parseInt(monthStr, 10) - 1; // 0-based
     const cleanYearMonth = `${yearStr}${monthStr}`;
-    // Query all active students
-    const activeStudents = await Student.find({ status: "active" }).sort({ class_name: 1, section: 1, gr_number: 1 });
+    // Query all active students (case-insensitive for safety)
+    const activeStudents = await Student.find({
+        status: { $regex: /^active$/i },
+    }).sort({ class_name: 1, section: 1, gr_number: 1 });
     // Query global class fee structures
     const feeStructures = await FeeStructure.find().lean();
     const feeMap = new Map();
@@ -358,6 +360,30 @@ export const computeVoucherStats = async (billingMonth) => {
         totalBilled: stats.totalBilled || 0,
         totalCollected: stats.totalCollected || 0,
         totalPending: stats.totalArrears || 0,
+    };
+};
+/**
+ * Delete a voucher by MongoDB ID or Voucher Number
+ */
+export const deleteVoucherById = async (idOrVoucherNo) => {
+    let deleted = null;
+    if (idOrVoucherNo.match(/^[0-9a-fA-F]{24}$/)) {
+        deleted = await FeeVoucher.findByIdAndDelete(idOrVoucherNo);
+    }
+    if (!deleted) {
+        deleted = await FeeVoucher.findOneAndDelete({ voucher_no: idOrVoucherNo.trim() });
+    }
+    if (!deleted) {
+        return {
+            success: false,
+            message: `Fee voucher with identifier "${idOrVoucherNo}" not found.`,
+            data: null,
+        };
+    }
+    return {
+        success: true,
+        message: `Voucher #${deleted.voucher_no} for ${deleted.student_name} (${deleted.gr_number}) successfully deleted.`,
+        data: deleted,
     };
 };
 //# sourceMappingURL=voucher.service.js.map

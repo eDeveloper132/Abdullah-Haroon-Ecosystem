@@ -6,16 +6,28 @@ import { formatCurrency } from "../../utils/formatters";
 
 interface VoucherTableProps {
   vouchers: FeeVoucherRecord[];
+  total?: number;
+  page?: number;
+  totalPages?: number;
   loading: boolean;
+  deletingId?: string | null;
+  onPageChange?: (newPage: number) => void;
   onSelectVoucherForPrint: (voucher: FeeVoucherRecord) => void;
   onSelectVoucherForCollect: (voucher: FeeVoucherRecord) => void;
+  onDeleteVoucher?: (id: string, voucherNo: string, studentName: string) => void;
 }
 
 export const VoucherTable: React.FC<VoucherTableProps> = ({
   vouchers,
+  total = 0,
+  page = 1,
+  totalPages = 1,
   loading,
+  deletingId,
+  onPageChange,
   onSelectVoucherForPrint,
   onSelectVoucherForCollect,
+  onDeleteVoucher,
 }) => {
   return (
     <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden print:hidden">
@@ -113,6 +125,19 @@ export const VoucherTable: React.FC<VoucherTableProps> = ({
                           Collect
                         </button>
                       )}
+
+                      {onDeleteVoucher && (
+                        <button
+                          onClick={() => onDeleteVoucher(v._id, v.voucher_no, v.student_name)}
+                          disabled={deletingId === v._id}
+                          title="Delete Voucher"
+                          className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition-all cursor-pointer disabled:opacity-50"
+                        >
+                          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                          </svg>
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -121,6 +146,32 @@ export const VoucherTable: React.FC<VoucherTableProps> = ({
           </tbody>
         </table>
       </div>
+
+      {/* Pagination Footer */}
+      {totalPages > 1 && onPageChange && (
+        <div className="p-3.5 border-t border-slate-100 flex items-center justify-between text-xs bg-slate-50/50">
+          <span className="text-slate-500">
+            Page <span className="font-semibold text-slate-800">{page}</span> of{" "}
+            <span className="font-semibold text-slate-800">{totalPages}</span> (Total {total} Vouchers)
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              disabled={page <= 1}
+              onClick={() => onPageChange(page - 1)}
+              className="px-3 py-1.5 border border-slate-200 rounded-lg text-slate-700 hover:bg-white disabled:opacity-40 cursor-pointer text-xs font-medium"
+            >
+              Previous
+            </button>
+            <button
+              disabled={page >= totalPages}
+              onClick={() => onPageChange(page + 1)}
+              className="px-3 py-1.5 border border-slate-200 rounded-lg text-slate-700 hover:bg-white disabled:opacity-40 cursor-pointer text-xs font-medium"
+            >
+              Next
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -19,4 +19,9 @@ export declare const collectFeeHandler: (req: Request, res: Response) => Promise
  * Aggregate voucher metrics (Total billed, collected, arrears, exempt)
  */
 export declare const voucherStatsHandler: (req: Request, res: Response) => Promise<void>;
+/**
+ * DELETE /api/vouchers/:id
+ * Delete a fee voucher by ID or voucher number
+ */
+export declare const deleteVoucherHandler: (req: Request, res: Response) => Promise<void>;
 //# sourceMappingURL=voucher.controller.d.ts.map

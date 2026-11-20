@@ -80,4 +80,22 @@ export declare const computeVoucherStats: (billingMonth?: string) => Promise<{
     totalCollected: any;
     totalPending: any;
 }>;
+/**
+ * Delete a voucher by MongoDB ID or Voucher Number
+ */
+export declare const deleteVoucherById: (idOrVoucherNo: string) => Promise<{
+    success: boolean;
+    message: string;
+    data: null;
+} | {
+    success: boolean;
+    message: string;
+    data: import("mongoose").Document<unknown, {}, IFeeVoucher, {}, import("mongoose").DefaultSchemaOptions> & IFeeVoucher & Required<{
+        _id: import("mongoose").Types.ObjectId;
+    }> & {
+        __v: number;
+    } & {
+        id: string;
+    };
+}>;
 //# sourceMappingURL=voucher.service.d.ts.map

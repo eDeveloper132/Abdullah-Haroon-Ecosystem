@@ -1,5 +1,5 @@
 import { connectDB } from "../db/mongoose.js";
-import { sanitizeFee, validateFee, saveFeeOrSkip, processBatchFees, fetchFeeList, computeFeeStats, } from "../services/fee.service.js";
+import { sanitizeFee, validateFee, saveFeeOrSkip, processBatchFees, fetchFeeList, computeFeeStats, deleteFeeById, } from "../services/fee.service.js";
 /**
  * POST /api/fee/upload
  * Saves class fee structure (single or array).
@@ -58,12 +58,15 @@ export const uploadFeeData = async (req, res) => {
 };
 /**
  * GET /api/fee/list
- * Fetch list of all configured fee structures
+ * Fetch list of configured fee structures with pagination and search
  */
 export const getFeeStructures = async (req, res) => {
     try {
         await connectDB();
-        const result = await fetchFeeList();
+        const page = Math.max(1, parseInt(String(req.query.page || "1"), 10));
+        const limit = Math.min(100, Math.max(1, parseInt(String(req.query.limit || "20"), 10)));
+        const q = req.query.q ? String(req.query.q).trim() : undefined;
+        const result = await fetchFeeList(page, limit, q);
         res.status(200).json({
             success: true,
             ...result,
@@ -74,6 +77,37 @@ export const getFeeStructures = async (req, res) => {
         res.status(500).json({
             success: false,
             message: error.message || "Failed to retrieve fee structures.",
+        });
+    }
+};
+/**
+ * DELETE /api/fee/:id
+ * Delete a fee structure record by ID or class name
+ */
+export const deleteFeeStructure = async (req, res) => {
+    try {
+        await connectDB();
+        const rawId = req.params.id;
+        const id = Array.isArray(rawId) ? rawId[0] : rawId;
+        if (!id) {
+            res.status(400).json({
+                success: false,
+                message: "Fee structure ID or class name parameter is required.",
+            });
+            return;
+        }
+        const result = await deleteFeeById(id);
+        if (!result.success) {
+            res.status(404).json(result);
+            return;
+        }
+        res.status(200).json(result);
+    }
+    catch (error) {
+        console.error("Error in deleteFeeStructure controller:", error);
+        res.status(500).json({
+            success: false,
+            message: error.message || "Failed to delete fee structure.",
         });
     }
 };

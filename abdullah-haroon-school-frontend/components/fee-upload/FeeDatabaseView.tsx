@@ -6,26 +6,33 @@ import { formatCurrency } from "../../utils/formatters";
 
 interface FeeDatabaseViewProps {
   feeList: FeeStructureRecord[];
+  total: number;
+  page: number;
+  totalPages: number;
   loading: boolean;
   search: string;
   stats: FeeStatsData | null;
+  deletingId?: string | null;
   onSearchChange: (q: string) => void;
+  onPageChange: (newPage: number) => void;
   onRefresh: () => void;
+  onDeleteFee: (id: string, className: string) => void;
 }
 
 export const FeeDatabaseView: React.FC<FeeDatabaseViewProps> = ({
   feeList,
+  total,
+  page,
+  totalPages,
   loading,
   search,
   stats,
+  deletingId,
   onSearchChange,
+  onPageChange,
   onRefresh,
+  onDeleteFee,
 }) => {
-  const filteredList = feeList.filter((f) => {
-    if (!search) return true;
-    return f.class_name.toLowerCase().includes(search.toLowerCase());
-  });
-
   return (
     <div className="space-y-6">
       {/* Header & Refresh */}
@@ -76,7 +83,7 @@ export const FeeDatabaseView: React.FC<FeeDatabaseViewProps> = ({
           <div className="relative flex-1 max-w-sm">
             <input
               type="text"
-              placeholder="Filter by class name..."
+              placeholder="Search by class name..."
               value={search}
               onChange={(e) => onSearchChange(e.target.value)}
               className="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3 py-2 text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
@@ -87,7 +94,7 @@ export const FeeDatabaseView: React.FC<FeeDatabaseViewProps> = ({
           </div>
 
           <div className="text-xs text-slate-500">
-            Total Classes: <span className="font-bold text-slate-800">{filteredList.length}</span>
+            Total Classes: <span className="font-bold text-slate-800">{total}</span>
           </div>
         </div>
 
@@ -102,26 +109,27 @@ export const FeeDatabaseView: React.FC<FeeDatabaseViewProps> = ({
                 <th className="py-3 px-4">Late Fine</th>
                 <th className="py-3 px-4">Default Category</th>
                 <th className="py-3 px-4">Last Updated</th>
+                <th className="py-3 px-4 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-slate-400">
+                  <td colSpan={8} className="py-12 text-center text-slate-400">
                     <div className="inline-flex items-center gap-2">
                       <span className="w-4 h-4 rounded-full border-2 border-indigo-500 border-t-transparent animate-spin" />
                       Loading fee structures...
                     </div>
                   </td>
                 </tr>
-              ) : filteredList.length === 0 ? (
+              ) : feeList.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-slate-400">
-                    No fee structures found.
+                  <td colSpan={8} className="py-12 text-center text-slate-400">
+                    No fee structures found in database.
                   </td>
                 </tr>
               ) : (
-                filteredList.map((f) => (
+                feeList.map((f) => (
                   <tr key={f._id} className="hover:bg-slate-50/80 transition-colors">
                     <td className="py-3 px-4 font-bold text-slate-900">{f.class_name}</td>
                     <td className="py-3 px-4 font-mono font-bold text-emerald-700">
@@ -146,12 +154,50 @@ export const FeeDatabaseView: React.FC<FeeDatabaseViewProps> = ({
                     <td className="py-3 px-4 font-mono text-slate-500 text-[11px]">
                       {f.updatedAt ? new Date(f.updatedAt).toLocaleDateString() : "—"}
                     </td>
+                    <td className="py-3 px-4 text-right">
+                      <button
+                        onClick={() => onDeleteFee(f._id, f.class_name)}
+                        disabled={deletingId === f._id}
+                        title="Delete Fee Structure"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-semibold transition-all cursor-pointer disabled:opacity-50"
+                      >
+                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                        </svg>
+                        {deletingId === f._id ? "Deleting..." : "Delete"}
+                      </button>
+                    </td>
                   </tr>
                 ))
               )}
             </tbody>
           </table>
         </div>
+
+        {/* Pagination Footer */}
+        {totalPages > 1 && (
+          <div className="p-4 border-t border-slate-100 flex items-center justify-between text-xs">
+            <span className="text-slate-500">
+              Page {page} of {totalPages}
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                disabled={page <= 1}
+                onClick={() => onPageChange(page - 1)}
+                className="px-3 py-1.5 border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+              >
+                Previous
+              </button>
+              <button
+                disabled={page >= totalPages}
+                onClick={() => onPageChange(page + 1)}
+                className="px-3 py-1.5 border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -72,4 +72,22 @@ export declare const computeStudentStats: () => Promise<{
     inactive: number;
     classBreakdown: any[];
 }>;
+/**
+ * Delete a student record by MongoDB ID or GR Number
+ */
+export declare const deleteStudentById: (idOrGr: string) => Promise<{
+    success: boolean;
+    message: string;
+    data: null;
+} | {
+    success: boolean;
+    message: string;
+    data: import("mongoose").Document<unknown, {}, IStudent, {}, import("mongoose").DefaultSchemaOptions> & IStudent & Required<{
+        _id: import("mongoose").Types.ObjectId;
+    }> & {
+        __v: number;
+    } & {
+        id: string;
+    };
+}>;
 //# sourceMappingURL=student.service.d.ts.map

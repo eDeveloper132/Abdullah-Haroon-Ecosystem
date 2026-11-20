@@ -7,9 +7,14 @@ import type { Request, Response } from "express";
 export declare const uploadFeeData: (req: Request, res: Response) => Promise<void>;
 /**
  * GET /api/fee/list
- * Fetch list of all configured fee structures
+ * Fetch list of configured fee structures with pagination and search
  */
 export declare const getFeeStructures: (req: Request, res: Response) => Promise<void>;
+/**
+ * DELETE /api/fee/:id
+ * Delete a fee structure record by ID or class name
+ */
+export declare const deleteFeeStructure: (req: Request, res: Response) => Promise<void>;
 /**
  * GET /api/fee/stats
  * Aggregate metrics for fee structures

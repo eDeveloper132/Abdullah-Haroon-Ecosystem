@@ -1,6 +1,6 @@
 import express from "express";
-import { uploadData, getStudents, getStudentStats } from "../controllers/data.controller.js";
-import { uploadFeeData, getFeeStructures, getFeeStats } from "../controllers/fee.controller.js";
+import { uploadData, getStudents, getStudentStats, deleteStudent } from "../controllers/data.controller.js";
+import { uploadFeeData, getFeeStructures, getFeeStats, deleteFeeStructure } from "../controllers/fee.controller.js";
 
 const router = express.Router();
 
@@ -13,9 +13,14 @@ router.get("/students", getStudents);
 // Fetch students stats
 router.get("/stats", getStudentStats);
 
+// Delete student record
+router.delete("/students/:id", deleteStudent);
+router.delete("/:id", deleteStudent);
+
 // Alternative endpoints under /api/data for fee
 router.post("/fee/upload", uploadFeeData);
 router.get("/fee/list", getFeeStructures);
 router.get("/fee/stats", getFeeStats);
+router.delete("/fee/:id", deleteFeeStructure);
 
 export default router;

@@ -136,3 +136,25 @@ export const getVoucherStatsApi = async (
     };
   }
 };
+
+/**
+ * Delete a voucher record by ID or voucher number
+ */
+export const deleteVoucherApi = async (id: string): Promise<{ success: boolean; message: string }> => {
+  const baseUrl = getBaseUrl();
+  try {
+    const res = await fetch(`${baseUrl}/api/vouchers/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+    const data = await res.json();
+    return {
+      success: res.ok && data.success !== false,
+      message: data.message || (res.ok ? "Voucher deleted" : "Failed to delete voucher"),
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      message: err.message || "Network error while deleting voucher.",
+    };
+  }
+};

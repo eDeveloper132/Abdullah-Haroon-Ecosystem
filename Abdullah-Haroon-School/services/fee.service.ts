@@ -161,13 +161,59 @@ export const processBatchFees = async (items: any[]): Promise<BatchFeeResult> =>
 };
 
 /**
- * Fetch list of fee structures
+ * Fetch list of fee structures with pagination and search
  */
-export const fetchFeeList = async () => {
-  const data = await FeeStructure.find().sort({ class_name: 1 }).lean();
+export const fetchFeeList = async (page: number = 1, limit: number = 20, q?: string) => {
+  const query: any = {};
+  if (q && q.trim()) {
+    const safeQ = escapeRegex(q.trim());
+    query.$or = [
+      { class_name: { $regex: safeQ, $options: "i" } },
+      { student_type: { $regex: safeQ, $options: "i" } },
+    ];
+  }
+
+  const skip = (page - 1) * limit;
+  const [data, total] = await Promise.all([
+    FeeStructure.find(query).sort({ class_name: 1 }).skip(skip).limit(limit).lean(),
+    FeeStructure.countDocuments(query),
+  ]);
+
   return {
     data,
+    total,
+    page,
+    totalPages: Math.ceil(total / limit) || 1,
     count: data.length,
+  };
+};
+
+/**
+ * Delete a fee structure record by MongoDB ID or class name
+ */
+export const deleteFeeById = async (idOrClass: string) => {
+  let deleted = null;
+  if (idOrClass.match(/^[0-9a-fA-F]{24}$/)) {
+    deleted = await FeeStructure.findByIdAndDelete(idOrClass);
+  }
+  if (!deleted) {
+    deleted = await FeeStructure.findOneAndDelete({
+      class_name: { $regex: new RegExp(`^${escapeRegex(idOrClass.trim())}$`, "i") },
+    });
+  }
+
+  if (!deleted) {
+    return {
+      success: false,
+      message: `Fee structure with identifier "${idOrClass}" not found.`,
+      data: null,
+    };
+  }
+
+  return {
+    success: true,
+    message: `Fee structure for class "${deleted.class_name}" successfully deleted.`,
+    data: deleted,
   };
 };
 

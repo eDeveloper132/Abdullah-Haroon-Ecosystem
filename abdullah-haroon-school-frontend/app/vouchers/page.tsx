@@ -6,6 +6,7 @@ import {
   generateVouchersApi,
   getVouchersApi,
   getVoucherStatsApi,
+  deleteVoucherApi,
 } from "../../services/api/voucherApi";
 import { Navbar } from "../../components/common/Navbar";
 import { VoucherStatsCards } from "../../components/vouchers/VoucherStatsCards";
@@ -28,8 +29,12 @@ export default function VouchersPage() {
   const [activeTab, setActiveTab] = useState<"ledger" | "print-preview">("ledger");
 
   const [vouchers, setVouchers] = useState<FeeVoucherRecord[]>([]);
+  const [totalCount, setTotalCount] = useState<number>(0);
+  const [page, setPage] = useState<number>(1);
+  const [totalPages, setTotalPages] = useState<number>(1);
   const [stats, setStats] = useState<VoucherStatsData | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [generating, setGenerating] = useState<boolean>(false);
   const [generationMsg, setGenerationMsg] = useState<string>("");
 
@@ -41,21 +46,25 @@ export default function VouchersPage() {
   const [voucherToCollect, setVoucherToCollect] = useState<FeeVoucherRecord | null>(null);
 
   useEffect(() => {
-    loadVouchers();
+    loadVouchers(1, searchQuery);
     loadStats();
   }, [billingMonth, selectedClass, selectedStatus]);
 
-  const loadVouchers = async () => {
+  const loadVouchers = async (targetPage: number = 1, query: string = searchQuery) => {
     setLoading(true);
     const res = await getVouchersApi({
       billingMonth,
       class_name: selectedClass,
       status: selectedStatus,
-      q: searchQuery,
-      limit: 100,
+      q: query,
+      page: targetPage,
+      limit: 25,
     });
     if (res.success) {
       setVouchers(res.data);
+      setTotalCount(res.total || res.data.length);
+      setPage(res.page || targetPage);
+      setTotalPages(res.totalPages || Math.ceil((res.total || 1) / 25) || 1);
     }
     setLoading(false);
   };
@@ -64,6 +73,22 @@ export default function VouchersPage() {
     const res = await getVoucherStatsApi(billingMonth);
     if (res.success && res.stats) {
       setStats(res.stats);
+    }
+  };
+
+  const handleDeleteVoucher = async (id: string, voucherNo: string, studentName: string) => {
+    const confirmed = confirm(`Are you sure you want to delete Voucher #${voucherNo} for ${studentName}?`);
+    if (!confirmed) return;
+
+    setDeletingId(id);
+    const res = await deleteVoucherApi(id);
+    setDeletingId(null);
+
+    if (res.success) {
+      loadVouchers(page, searchQuery);
+      loadStats();
+    } else {
+      alert("Error: " + res.message);
     }
   };
 
@@ -255,14 +280,15 @@ export default function VouchersPage() {
             </div>
 
             <div>
-              <label className="block text-[10px] font-semibold text-slate-500 uppercase mb-0.5">Search GR / Name</label>
+              <label className="block text-[10px] font-semibold text-slate-500 uppercase mb-0.5">Search GR / Name / Voucher</label>
               <input
                 type="text"
                 placeholder="Search..."
                 value={searchQuery}
                 onChange={(e) => {
-                  setSearchQuery(e.target.value);
-                  loadVouchers();
+                  const val = e.target.value;
+                  setSearchQuery(val);
+                  loadVouchers(1, val);
                 }}
                 className="w-full text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-800"
               />
@@ -274,12 +300,18 @@ export default function VouchersPage() {
         {activeTab === "ledger" && (
           <VoucherTable
             vouchers={vouchers}
+            total={totalCount}
+            page={page}
+            totalPages={totalPages}
             loading={loading}
+            deletingId={deletingId}
+            onPageChange={(p) => loadVouchers(p, searchQuery)}
             onSelectVoucherForPrint={handlePrintSingle}
             onSelectVoucherForCollect={(v) => {
               setVoucherToCollect(v);
               setIsCollectModalOpen(true);
             }}
+            onDeleteVoucher={handleDeleteVoucher}
           />
         )}
 

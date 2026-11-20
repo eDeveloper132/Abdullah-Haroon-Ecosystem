@@ -100,3 +100,25 @@ export const getStudentStatsApi = async (): Promise<GetStatsResponse> => {
     };
   }
 };
+
+/**
+ * Delete a student record by ID or GR Number
+ */
+export const deleteStudentApi = async (id: string): Promise<{ success: boolean; message: string }> => {
+  const baseUrl = getBaseUrl();
+  try {
+    const res = await fetch(`${baseUrl}/api/data/students/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+    const data = await res.json();
+    return {
+      success: res.ok && data.success !== false,
+      message: data.message || (res.ok ? "Student deleted" : "Failed to delete student"),
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      message: err.message || "Network error while deleting student.",
+    };
+  }
+};

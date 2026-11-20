@@ -1,5 +1,5 @@
 import { connectDB } from "../db/mongoose.js";
-import { sanitizeStudent, validateStudent, saveStudentOrSkip, processBatchStudents, fetchStudentsList, computeStudentStats, } from "../services/student.service.js";
+import { sanitizeStudent, validateStudent, saveStudentOrSkip, processBatchStudents, fetchStudentsList, computeStudentStats, deleteStudentById, } from "../services/student.service.js";
 /**
  * POST /api/data/upload
  * Saves a student record (or an array of students) to MongoDB.
@@ -98,6 +98,37 @@ export const getStudentStats = async (req, res) => {
         res.status(500).json({
             success: false,
             message: error.message || "Failed to retrieve student statistics.",
+        });
+    }
+};
+/**
+ * DELETE /api/data/students/:id
+ * Delete a student record by ID or GR Number
+ */
+export const deleteStudent = async (req, res) => {
+    try {
+        await connectDB();
+        const rawId = req.params.id;
+        const id = Array.isArray(rawId) ? rawId[0] : rawId;
+        if (!id) {
+            res.status(400).json({
+                success: false,
+                message: "Student ID or GR Number parameter is required.",
+            });
+            return;
+        }
+        const result = await deleteStudentById(id);
+        if (!result.success) {
+            res.status(404).json(result);
+            return;
+        }
+        res.status(200).json(result);
+    }
+    catch (error) {
+        console.error("Error in deleteStudent controller:", error);
+        res.status(500).json({
+            success: false,
+            message: error.message || "Failed to delete student record.",
         });
     }
 };
