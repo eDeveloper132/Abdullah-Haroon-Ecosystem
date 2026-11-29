@@ -1,6 +1,7 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
+import * as XLSX from "xlsx";
 import type { FeeVoucherRecord } from "../../types/voucher";
 import { formatCurrency } from "../../utils/formatters";
 
@@ -15,6 +16,8 @@ interface VoucherTableProps {
   onSelectVoucherForPrint: (voucher: FeeVoucherRecord) => void;
   onSelectVoucherForCollect: (voucher: FeeVoucherRecord) => void;
   onDeleteVoucher?: (id: string, voucherNo: string, studentName: string) => void;
+  onBatchDeleteVouchers?: (ids: string[]) => void;
+  onViewReceipt?: (voucher: FeeVoucherRecord) => void;
 }
 
 export const VoucherTable: React.FC<VoucherTableProps> = ({
@@ -28,150 +31,288 @@ export const VoucherTable: React.FC<VoucherTableProps> = ({
   onSelectVoucherForPrint,
   onSelectVoucherForCollect,
   onDeleteVoucher,
+  onBatchDeleteVouchers,
+  onViewReceipt,
 }) => {
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+
+  const handleSelectAll = (checked: boolean) => {
+    if (checked) {
+      setSelectedIds(vouchers.map((v) => v._id));
+    } else {
+      setSelectedIds([]);
+    }
+  };
+
+  const handleSelectRow = (id: string, checked: boolean) => {
+    if (checked) {
+      setSelectedIds((prev) => [...prev, id]);
+    } else {
+      setSelectedIds((prev) => prev.filter((item) => item !== id));
+    }
+  };
+
+  const handleBatchDeleteClick = () => {
+    if (selectedIds.length === 0 || !onBatchDeleteVouchers) return;
+    const confirmed = confirm(
+      `Are you sure you want to permanently delete ${selectedIds.length} selected fee voucher(s)?`
+    );
+    if (!confirmed) return;
+    onBatchDeleteVouchers(selectedIds);
+    setSelectedIds([]);
+  };
+
+  const handleExportExcel = () => {
+    if (vouchers.length === 0) {
+      alert("No vouchers available to export.");
+      return;
+    }
+
+    const exportData = vouchers.map((v) => ({
+      "Voucher No": v.voucher_no,
+      "Receipt No": v.receipt_no || "N/A",
+      "GR Number": v.gr_number,
+      "Student Name": v.student_name,
+      "Father Name": v.father_name,
+      Class: v.class_name,
+      Section: v.section || "A",
+      "Billing Month": v.billing_month,
+      "Base Fee (PKR)": v.base_fee,
+      "Arrears (PKR)": v.arrears_amount,
+      "Payable Before Due (PKR)": v.total_payable_before_due,
+      "Late Fee Applied (PKR)": v.late_fee_applied || 0,
+      Status: v.payment_status,
+      "Paid Date": v.paid_date ? new Date(v.paid_date).toISOString().split("T")[0] : "",
+      "Collected By": v.collected_by || "",
+    }));
+
+    const worksheet = XLSX.utils.json_to_sheet(exportData);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Fee_Vouchers");
+    XLSX.writeFile(workbook, `Fee_Vouchers_${new Date().toISOString().split("T")[0]}.xlsx`);
+  };
+
+  const allSelected =
+    vouchers.length > 0 && vouchers.every((v) => selectedIds.includes(v._id));
+
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden print:hidden">
-      <div className="overflow-x-auto">
-        <table className="w-full text-left text-xs text-slate-700">
-          <thead className="bg-slate-50 text-[11px] font-bold text-slate-500 uppercase tracking-wider border-b border-slate-200">
-            <tr>
-              <th className="py-3 px-3">Voucher No</th>
-              <th className="py-3 px-3">Receipt No</th>
-              <th className="py-3 px-3">GR No</th>
-              <th className="py-3 px-3">Student Name</th>
-              <th className="py-3 px-3">Class - Sec</th>
-              <th className="py-3 px-3">Month</th>
-              <th className="py-3 px-3">Base Fee</th>
-              <th className="py-3 px-3">Arrears</th>
-              <th className="py-3 px-3">Payable (Due)</th>
-              <th className="py-3 px-3">Status</th>
-              <th className="py-3 px-3 text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {loading ? (
-              <tr>
-                <td colSpan={11} className="py-12 text-center text-slate-400">
-                  <div className="inline-flex items-center gap-2">
-                    <span className="w-4 h-4 rounded-full border-2 border-emerald-500 border-t-transparent animate-spin" />
-                    Loading monthly billing vouchers...
-                  </div>
-                </td>
-              </tr>
-            ) : vouchers.length === 0 ? (
-              <tr>
-                <td colSpan={11} className="py-12 text-center text-slate-400">
-                  No fee vouchers found for this filter. Click &quot;One-Click Bulk Generate&quot; to create monthly vouchers.
-                </td>
-              </tr>
-            ) : (
-              vouchers.map((v) => (
-                <tr key={v._id} className="hover:bg-slate-50/80 transition-colors">
-                  <td className="py-2.5 px-3 font-mono font-bold text-slate-900">{v.voucher_no}</td>
-                  <td className="py-2.5 px-3 font-mono text-[11px] text-slate-600">
-                    {v.receipt_no || "—"}
-                  </td>
-                  <td className="py-2.5 px-3 font-mono font-semibold text-slate-800">{v.gr_number}</td>
-                  <td className="py-2.5 px-3 font-semibold text-slate-900">
-                    <div>{v.student_name}</div>
-                    <div className="text-[10px] text-slate-400 font-normal">s/o {v.father_name}</div>
-                  </td>
-                  <td className="py-2.5 px-3 font-medium text-emerald-800">
-                    {v.class_name} - {v.section || "A"}
-                  </td>
-                  <td className="py-2.5 px-3 font-mono text-slate-600">{v.billing_month}</td>
-                  <td className="py-2.5 px-3 font-mono">
-                    {v.payment_status === "Exempt" ? "Exempt" : formatCurrency(v.base_fee)}
-                  </td>
-                  <td className="py-2.5 px-3 font-mono text-rose-600">
-                    {v.arrears_amount > 0 ? formatCurrency(v.arrears_amount) : "0"}
-                  </td>
-                  <td className="py-2.5 px-3 font-mono font-bold text-slate-900">
-                    {v.payment_status === "Exempt"
-                      ? "Rs. 0"
-                      : formatCurrency(v.total_payable_before_due)}
-                  </td>
-                  <td className="py-2.5 px-3">
-                    <span
-                      className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
-                        v.payment_status === "Paid"
-                          ? "bg-emerald-100 text-emerald-800"
-                          : v.payment_status === "Exempt"
-                          ? "bg-purple-100 text-purple-800"
-                          : "bg-amber-100 text-amber-800"
-                      }`}
-                    >
-                      {v.payment_status}
-                    </span>
-                  </td>
-                  <td className="py-2.5 px-3 text-right">
-                    <div className="inline-flex items-center gap-1.5">
-                      <button
-                        onClick={() => onSelectVoucherForPrint(v)}
-                        title="View & Print 3-Part Strip Voucher"
-                        className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition-all cursor-pointer"
-                      >
-                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
-                        </svg>
-                      </button>
+    <div className="space-y-3 print:hidden">
+      {/* Top Action Bar for Export and Batch Delete */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {selectedIds.length > 0 ? (
+          <div className="p-2.5 px-3 bg-rose-50 border border-rose-200 rounded-xl flex items-center gap-3">
+            <span className="text-xs font-bold text-rose-900">
+              {selectedIds.length} voucher(s) selected
+            </span>
+            <button
+              onClick={() => setSelectedIds([])}
+              className="text-xs text-slate-600 hover:text-slate-900 cursor-pointer"
+            >
+              Deselect
+            </button>
+            <button
+              onClick={handleBatchDeleteClick}
+              className="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold transition-all shadow-xs cursor-pointer flex items-center gap-1"
+            >
+              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+              </svg>
+              Delete Selected ({selectedIds.length})
+            </button>
+          </div>
+        ) : (
+          <div className="text-xs text-slate-500">
+            Total in Ledger: <strong className="text-slate-800">{total}</strong>
+          </div>
+        )}
 
-                      {v.payment_status === "Unpaid" && (
-                        <button
-                          onClick={() => onSelectVoucherForCollect(v)}
-                          title="Collect Fee & Issue Receipt"
-                          className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-[11px] transition-all cursor-pointer shadow-2xs"
-                        >
-                          Collect
-                        </button>
-                      )}
+        <button
+          onClick={handleExportExcel}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 transition-all cursor-pointer shadow-2xs"
+        >
+          <svg className="w-3.5 h-3.5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+          </svg>
+          Export Ledger to Excel
+        </button>
+      </div>
 
-                      {onDeleteVoucher && (
-                        <button
-                          onClick={() => onDeleteVoucher(v._id, v.voucher_no, v.student_name)}
-                          disabled={deletingId === v._id}
-                          title="Delete Voucher"
-                          className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition-all cursor-pointer disabled:opacity-50"
-                        >
-                          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                          </svg>
-                        </button>
-                      )}
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs text-slate-700">
+            <thead className="bg-slate-50 text-[11px] font-bold text-slate-500 uppercase tracking-wider border-b border-slate-200">
+              <tr>
+                <th className="py-3 px-3 w-10 text-center">
+                  <input
+                    type="checkbox"
+                    checked={allSelected}
+                    onChange={(e) => handleSelectAll(e.target.checked)}
+                    className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                  />
+                </th>
+                <th className="py-3 px-3">Voucher No</th>
+                <th className="py-3 px-3">Receipt No</th>
+                <th className="py-3 px-3">GR No</th>
+                <th className="py-3 px-3">Student Name</th>
+                <th className="py-3 px-3">Class - Sec</th>
+                <th className="py-3 px-3">Month</th>
+                <th className="py-3 px-3">Base Fee</th>
+                <th className="py-3 px-3">Arrears</th>
+                <th className="py-3 px-3">Payable (Due)</th>
+                <th className="py-3 px-3">Status</th>
+                <th className="py-3 px-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {loading ? (
+                <tr>
+                  <td colSpan={12} className="py-12 text-center text-slate-400">
+                    <div className="inline-flex items-center gap-2">
+                      <span className="w-4 h-4 rounded-full border-2 border-emerald-500 border-t-transparent animate-spin" />
+                      Loading monthly billing vouchers...
                     </div>
                   </td>
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
+              ) : vouchers.length === 0 ? (
+                <tr>
+                  <td colSpan={12} className="py-12 text-center text-slate-400">
+                    No fee vouchers found for this filter. Click &quot;One-Click Bulk Generate&quot; or &quot;Issue Single Voucher&quot;.
+                  </td>
+                </tr>
+              ) : (
+                vouchers.map((v) => {
+                  const isSelected = selectedIds.includes(v._id);
+                  return (
+                    <tr
+                      key={v._id}
+                      className={`hover:bg-slate-50/80 transition-colors ${
+                        isSelected ? "bg-emerald-50/40" : ""
+                      }`}
+                    >
+                      <td className="py-2.5 px-3 text-center">
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={(e) => handleSelectRow(v._id, e.target.checked)}
+                          className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                        />
+                      </td>
+                      <td className="py-2.5 px-3 font-mono font-bold text-slate-900">{v.voucher_no}</td>
+                      <td className="py-2.5 px-3 font-mono text-[11px] text-slate-600">
+                        {v.receipt_no ? (
+                          <button
+                            onClick={() => onViewReceipt && onViewReceipt(v)}
+                            className="font-bold text-emerald-700 hover:underline cursor-pointer"
+                          >
+                            {v.receipt_no}
+                          </button>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                      <td className="py-2.5 px-3 font-mono font-semibold text-slate-800">{v.gr_number}</td>
+                      <td className="py-2.5 px-3 font-semibold text-slate-900">
+                        <div>{v.student_name}</div>
+                        <div className="text-[10px] text-slate-400 font-normal">s/o {v.father_name}</div>
+                      </td>
+                      <td className="py-2.5 px-3 font-medium text-emerald-800">
+                        {v.class_name} - {v.section || "A"}
+                      </td>
+                      <td className="py-2.5 px-3 font-mono text-slate-600">{v.billing_month}</td>
+                      <td className="py-2.5 px-3 font-mono">
+                        {v.payment_status === "Exempt" ? "Exempt" : formatCurrency(v.base_fee)}
+                      </td>
+                      <td className="py-2.5 px-3 font-mono text-rose-600">
+                        {v.arrears_amount > 0 ? formatCurrency(v.arrears_amount) : "0"}
+                      </td>
+                      <td className="py-2.5 px-3 font-mono font-bold text-slate-900">
+                        {v.payment_status === "Exempt"
+                          ? "Rs. 0"
+                          : formatCurrency(v.total_payable_before_due)}
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                            v.payment_status === "Paid"
+                              ? "bg-emerald-100 text-emerald-800"
+                              : v.payment_status === "Exempt"
+                              ? "bg-purple-100 text-purple-800"
+                              : "bg-amber-100 text-amber-800"
+                          }`}
+                        >
+                          {v.payment_status}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3 text-right">
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            onClick={() => onSelectVoucherForPrint(v)}
+                            title="View & Print 3-Part Strip Voucher"
+                            className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition-all cursor-pointer"
+                          >
+                            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+                            </svg>
+                          </button>
 
-      {/* Pagination Footer */}
-      {totalPages > 1 && onPageChange && (
-        <div className="p-3.5 border-t border-slate-100 flex items-center justify-between text-xs bg-slate-50/50">
-          <span className="text-slate-500">
-            Page <span className="font-semibold text-slate-800">{page}</span> of{" "}
-            <span className="font-semibold text-slate-800">{totalPages}</span> (Total {total} Vouchers)
-          </span>
-          <div className="flex items-center gap-2">
-            <button
-              disabled={page <= 1}
-              onClick={() => onPageChange(page - 1)}
-              className="px-3 py-1.5 border border-slate-200 rounded-lg text-slate-700 hover:bg-white disabled:opacity-40 cursor-pointer text-xs font-medium"
-            >
-              Previous
-            </button>
-            <button
-              disabled={page >= totalPages}
-              onClick={() => onPageChange(page + 1)}
-              className="px-3 py-1.5 border border-slate-200 rounded-lg text-slate-700 hover:bg-white disabled:opacity-40 cursor-pointer text-xs font-medium"
-            >
-              Next
-            </button>
-          </div>
+                          {v.payment_status === "Unpaid" && (
+                            <button
+                              onClick={() => onSelectVoucherForCollect(v)}
+                              title="Collect Fee & Issue Receipt"
+                              className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-[11px] transition-all cursor-pointer shadow-2xs"
+                            >
+                              Collect
+                            </button>
+                          )}
+
+                          {onDeleteVoucher && (
+                            <button
+                              onClick={() => onDeleteVoucher(v._id, v.voucher_no, v.student_name)}
+                              disabled={deletingId === v._id}
+                              title="Delete Voucher"
+                              className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition-all cursor-pointer disabled:opacity-50"
+                            >
+                              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                              </svg>
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
         </div>
-      )}
+
+        {/* Pagination Footer */}
+        {totalPages > 1 && onPageChange && (
+          <div className="p-3.5 border-t border-slate-100 flex items-center justify-between text-xs bg-slate-50/50">
+            <span className="text-slate-500">
+              Page <span className="font-semibold text-slate-800">{page}</span> of{" "}
+              <span className="font-semibold text-slate-800">{totalPages}</span> (Total {total} Vouchers)
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                disabled={page <= 1}
+                onClick={() => onPageChange(page - 1)}
+                className="px-3 py-1.5 border border-slate-200 rounded-lg text-slate-700 hover:bg-white disabled:opacity-40 cursor-pointer text-xs font-medium"
+              >
+                Previous
+              </button>
+              <button
+                disabled={page >= totalPages}
+                onClick={() => onPageChange(page + 1)}
+                className="px-3 py-1.5 border border-slate-200 rounded-lg text-slate-700 hover:bg-white disabled:opacity-40 cursor-pointer text-xs font-medium"
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 };

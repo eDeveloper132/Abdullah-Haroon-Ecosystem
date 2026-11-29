@@ -122,3 +122,58 @@ export const deleteStudentApi = async (id: string): Promise<{ success: boolean; 
     };
   }
 };
+
+/**
+ * Update an existing student record
+ */
+export const updateStudentApi = async (
+  id: string,
+  payload: Partial<StudentPayload>
+): Promise<{ success: boolean; message: string; data?: any }> => {
+  const baseUrl = getBaseUrl();
+  try {
+    const res = await fetch(`${baseUrl}/api/data/students/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    return {
+      success: res.ok && data.success !== false,
+      message: data.message || (res.ok ? "Student updated" : "Failed to update student"),
+      data: data.data,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      message: err.message || "Network error while updating student.",
+    };
+  }
+};
+
+/**
+ * Batch delete multiple student records
+ */
+export const batchDeleteStudentsApi = async (
+  ids: string[]
+): Promise<{ success: boolean; message: string; deletedCount?: number }> => {
+  const baseUrl = getBaseUrl();
+  try {
+    const res = await fetch(`${baseUrl}/api/data/students/batch-delete`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids }),
+    });
+    const data = await res.json();
+    return {
+      success: res.ok && data.success !== false,
+      message: data.message || (res.ok ? "Students deleted" : "Failed batch deletion"),
+      deletedCount: data.deletedCount,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      message: err.message || "Network error while batch deleting students.",
+    };
+  }
+};

@@ -80,6 +80,32 @@ export declare const deleteFeeById: (idOrClass: string) => Promise<{
     };
 }>;
 /**
+ * Update a fee structure by ID or class name
+ */
+export declare const updateFeeById: (idOrClass: string, updates: any) => Promise<{
+    success: boolean;
+    message: string;
+    data: null;
+} | {
+    success: boolean;
+    message: string;
+    data: import("mongoose").Document<unknown, {}, IFeeStructure, {}, import("mongoose").DefaultSchemaOptions> & IFeeStructure & Required<{
+        _id: import("mongoose").Types.ObjectId;
+    }> & {
+        __v: number;
+    } & {
+        id: string;
+    };
+}>;
+/**
+ * Bulk delete fee structures by array of IDs or class names
+ */
+export declare const batchDeleteFees: (idsOrClasses: string[]) => Promise<{
+    success: boolean;
+    deletedCount: number;
+    message: string;
+}>;
+/**
  * Compute aggregate fee stats
  */
 export declare const computeFeeStats: () => Promise<{

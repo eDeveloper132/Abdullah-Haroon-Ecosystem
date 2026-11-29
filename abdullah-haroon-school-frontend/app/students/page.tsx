@@ -3,9 +3,15 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import type { StudentRecord, StudentStatsData } from "../../types/student";
-import { getStudentsApi, getStudentStatsApi, deleteStudentApi } from "../../services/api/studentApi";
+import {
+  getStudentsApi,
+  getStudentStatsApi,
+  deleteStudentApi,
+  batchDeleteStudentsApi,
+} from "../../services/api/studentApi";
 import { Navbar } from "../../components/common/Navbar";
 import { StudentDatabaseView } from "../../components/student-upload/StudentDatabaseView";
+import { EditStudentModal } from "../../components/students/EditStudentModal";
 
 export default function StudentsRecordsPage() {
   const [students, setStudents] = useState<StudentRecord[]>([]);
@@ -15,6 +21,10 @@ export default function StudentsRecordsPage() {
   const [loading, setLoading] = useState<boolean>(true);
   const [stats, setStats] = useState<StudentStatsData | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  // Edit modal state
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [selectedStudentToEdit, setSelectedStudentToEdit] = useState<StudentRecord | null>(null);
 
   useEffect(() => {
     fetchStudents(1, search);
@@ -33,8 +43,8 @@ export default function StudentsRecordsPage() {
     const res = await getStudentsApi({ page: targetPage, limit: 20, q });
     if (res.success) {
       setStudents(res.data);
-      setTotal(res.total);
-      setPage(res.page);
+      setTotal(res.total ?? 0);
+      setPage(res.page ?? targetPage);
     }
     setLoading(false);
   };
@@ -53,6 +63,21 @@ export default function StudentsRecordsPage() {
     } else {
       alert("Error: " + res.message);
     }
+  };
+
+  const handleBatchDeleteStudents = async (ids: string[]) => {
+    const res = await batchDeleteStudentsApi(ids);
+    if (res.success) {
+      fetchStudents(1, search);
+      fetchStats();
+    } else {
+      alert("Error: " + res.message);
+    }
+  };
+
+  const handleOpenEdit = (student: StudentRecord) => {
+    setSelectedStudentToEdit(student);
+    setIsEditModalOpen(true);
   };
 
   return (
@@ -74,7 +99,7 @@ export default function StudentsRecordsPage() {
               Student Admissions Ledger
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              View, search, filter and manage registered school students stored in MongoDB.
+              View, search, batch delete, edit and manage registered school students.
             </p>
           </div>
 
@@ -111,8 +136,21 @@ export default function StudentsRecordsPage() {
             fetchStats();
           }}
           onDeleteStudent={handleDeleteStudent}
+          onBatchDeleteStudents={handleBatchDeleteStudents}
+          onEditStudent={handleOpenEdit}
         />
       </main>
+
+      {/* Edit Student Modal */}
+      <EditStudentModal
+        isOpen={isEditModalOpen}
+        onClose={() => setIsEditModalOpen(false)}
+        student={selectedStudentToEdit}
+        onSuccess={() => {
+          fetchStudents(page, search);
+          fetchStats();
+        }}
+      />
     </div>
   );
 }

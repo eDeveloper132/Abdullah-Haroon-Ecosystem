@@ -386,4 +386,191 @@ export const deleteVoucherById = async (idOrVoucherNo) => {
         data: deleted,
     };
 };
+/**
+ * Bulk delete vouchers by array of IDs or Voucher Numbers
+ */
+export const batchDeleteVouchers = async (idsOrVoucherNos) => {
+    if (!Array.isArray(idsOrVoucherNos) || idsOrVoucherNos.length === 0) {
+        return {
+            success: false,
+            deletedCount: 0,
+            message: "No voucher IDs provided for batch deletion.",
+        };
+    }
+    const objectIds = idsOrVoucherNos.filter((id) => id.match(/^[0-9a-fA-F]{24}$/));
+    const voucherNos = idsOrVoucherNos.map((v) => v.trim());
+    const result = await FeeVoucher.deleteMany({
+        $or: [
+            { _id: { $in: objectIds } },
+            { voucher_no: { $in: voucherNos } },
+        ],
+    });
+    return {
+        success: true,
+        deletedCount: result.deletedCount || 0,
+        message: `Successfully deleted ${result.deletedCount || 0} fee voucher(s).`,
+    };
+};
+/**
+ * Reverse a fee collection (Cashier Refund / Reversal)
+ */
+export const reverseFeeCollection = async (target, options = {}) => {
+    const operatorId = options.operatorId || "OPERATOR-1";
+    const reason = options.reason || "Payment reversed by cashier/administrator";
+    const voucher = await FeeVoucher.findOne({
+        $or: [
+            { voucher_no: target.trim() },
+            { receipt_no: target.trim() },
+            { _id: target.match(/^[0-9a-fA-F]{24}$/) ? target : null },
+        ],
+    });
+    if (!voucher) {
+        return {
+            success: false,
+            message: `No voucher found matching identifier "${target}".`,
+        };
+    }
+    if (voucher.payment_status !== "Paid") {
+        return {
+            success: false,
+            message: `Voucher ${voucher.voucher_no} is currently "${voucher.payment_status}", not Paid. Cannot reverse.`,
+        };
+    }
+    const previousReceipt = voucher.receipt_no;
+    voucher.payment_status = "Unpaid";
+    voucher.paid_date = null;
+    voucher.late_fee_applied = 0;
+    voucher.audit_logs.push({
+        timestamp: new Date(),
+        user_id: operatorId,
+        action: "FEE_COLLECTION_REVERSED",
+        note: `Collection reversed for receipt ${previousReceipt}. Reason: ${reason}.`,
+    });
+    await voucher.save();
+    return {
+        success: true,
+        message: `Payment collection for receipt ${previousReceipt} (Voucher ${voucher.voucher_no}) successfully reversed. Status set back to Unpaid.`,
+        voucher,
+    };
+};
+/**
+ * Create a single manual fee voucher for a student
+ */
+export const createSingleVoucher = async (payload) => {
+    const student = await Student.findOne({ gr_number: payload.gr_number.trim() });
+    if (!student) {
+        return {
+            success: false,
+            message: `Student with GR #${payload.gr_number} not found.`,
+        };
+    }
+    const existing = await FeeVoucher.findOne({
+        gr_number: student.gr_number,
+        billing_month: payload.billing_month,
+    });
+    if (existing) {
+        return {
+            success: false,
+            message: `Voucher #${existing.voucher_no} already exists for ${student.student_name} (${student.gr_number}) in billing cycle ${payload.billing_month}.`,
+        };
+    }
+    const parts = payload.billing_month.split("-");
+    const yearStr = parts[0] || String(new Date().getFullYear());
+    const monthStr = parts[1] || String(new Date().getMonth() + 1).padStart(2, "0");
+    const cleanYearMonth = `${yearStr}${monthStr}`;
+    // Find max sequence
+    const lastVoucher = await FeeVoucher.findOne({
+        voucher_no: { $regex: `^VCH-${cleanYearMonth}-` },
+    })
+        .sort({ voucher_no: -1 })
+        .select("voucher_no")
+        .lean();
+    let nextSeq = 1;
+    if (lastVoucher && lastVoucher.voucher_no) {
+        const vParts = lastVoucher.voucher_no.split("-");
+        if (vParts.length === 3 && vParts[2]) {
+            const s = parseInt(vParts[2], 10);
+            if (!isNaN(s))
+                nextSeq = s + 1;
+        }
+    }
+    const voucher_no = `VCH-${cleanYearMonth}-${String(nextSeq).padStart(3, "0")}`;
+    const isOrphanage = (student.student_type && student.student_type.toLowerCase() === "orphanage") ||
+        student.fee_exempt === true;
+    const base_fee = isOrphanage ? 0 : payload.base_fee !== undefined ? payload.base_fee : 0;
+    const late_fee_amount = isOrphanage ? 0 : payload.late_fee_amount !== undefined ? payload.late_fee_amount : 0;
+    const total_payable_before_due = base_fee;
+    const total_payable_after_due = base_fee + late_fee_amount;
+    const voucher = new FeeVoucher({
+        voucher_no,
+        gr_number: student.gr_number,
+        student_name: student.student_name,
+        father_name: student.father_name,
+        class_name: student.class_name,
+        section: student.section || "A",
+        student_type: isOrphanage ? "Orphanage" : "Regular",
+        billing_month: payload.billing_month,
+        issue_date: new Date(),
+        due_date: payload.due_date ? new Date(payload.due_date) : new Date(parseInt(yearStr, 10), parseInt(monthStr, 10) - 1, 10),
+        due_day_of_month: 10,
+        base_fee,
+        arrears_amount: 0,
+        late_fee_amount,
+        late_fee_applied: 0,
+        total_payable_before_due,
+        total_payable_after_due,
+        payment_status: isOrphanage ? "Exempt" : "Unpaid",
+        notes: payload.notes || "",
+        audit_logs: [
+            {
+                timestamp: new Date(),
+                user_id: payload.userId || "ADMIN",
+                action: "VOUCHER_CREATED_MANUAL",
+                note: `Single voucher generated manually.`,
+            },
+        ],
+    });
+    await voucher.save();
+    return {
+        success: true,
+        message: `Voucher #${voucher_no} successfully generated for ${student.student_name}.`,
+        voucher,
+    };
+};
+/**
+ * Fetch paid receipts list
+ */
+export const fetchReceipts = async (params = {}) => {
+    const query = {
+        payment_status: "Paid",
+        receipt_no: { $ne: null },
+    };
+    if (params.billingMonth) {
+        query.billing_month = params.billingMonth;
+    }
+    if (params.q && params.q.trim()) {
+        const safeQ = escapeRegex(params.q.trim());
+        query.$or = [
+            { receipt_no: { $regex: safeQ, $options: "i" } },
+            { voucher_no: { $regex: safeQ, $options: "i" } },
+            { gr_number: { $regex: safeQ, $options: "i" } },
+            { student_name: { $regex: safeQ, $options: "i" } },
+            { collected_by: { $regex: safeQ, $options: "i" } },
+        ];
+    }
+    const page = Math.max(1, params.page || 1);
+    const limit = params.limit ? Math.min(200, params.limit) : 25;
+    const skip = (page - 1) * limit;
+    const [data, total] = await Promise.all([
+        FeeVoucher.find(query).sort({ paid_date: -1 }).skip(skip).limit(limit).lean(),
+        FeeVoucher.countDocuments(query),
+    ]);
+    return {
+        data,
+        total,
+        page,
+        totalPages: Math.ceil(total / limit) || 1,
+        count: data.length,
+    };
+};
 //# sourceMappingURL=voucher.service.js.map

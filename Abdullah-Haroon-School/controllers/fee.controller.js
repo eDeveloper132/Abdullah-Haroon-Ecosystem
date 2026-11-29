@@ -1,5 +1,5 @@
 import { connectDB } from "../db/mongoose.js";
-import { sanitizeFee, validateFee, saveFeeOrSkip, processBatchFees, fetchFeeList, computeFeeStats, deleteFeeById, } from "../services/fee.service.js";
+import { sanitizeFee, validateFee, saveFeeOrSkip, processBatchFees, fetchFeeList, computeFeeStats, deleteFeeById, updateFeeById, batchDeleteFees, } from "../services/fee.service.js";
 /**
  * POST /api/fee/upload
  * Saves class fee structure (single or array).
@@ -108,6 +108,64 @@ export const deleteFeeStructure = async (req, res) => {
         res.status(500).json({
             success: false,
             message: error.message || "Failed to delete fee structure.",
+        });
+    }
+};
+/**
+ * PUT /api/fee/:id
+ * Update a class fee structure
+ */
+export const updateFeeStructure = async (req, res) => {
+    try {
+        await connectDB();
+        const rawId = req.params.id;
+        const id = Array.isArray(rawId) ? rawId[0] : rawId;
+        if (!id) {
+            res.status(400).json({
+                success: false,
+                message: "Fee structure ID or class name parameter is required.",
+            });
+            return;
+        }
+        const updates = req.body;
+        const result = await updateFeeById(id, updates);
+        if (!result.success) {
+            res.status(404).json(result);
+            return;
+        }
+        res.status(200).json(result);
+    }
+    catch (error) {
+        console.error("Error in updateFeeStructure controller:", error);
+        res.status(500).json({
+            success: false,
+            message: error.message || "Failed to update fee structure.",
+        });
+    }
+};
+/**
+ * POST /api/fee/batch-delete
+ * Bulk delete fee structures
+ */
+export const batchDeleteFeesHandler = async (req, res) => {
+    try {
+        await connectDB();
+        const { ids } = req.body || {};
+        if (!Array.isArray(ids) || ids.length === 0) {
+            res.status(400).json({
+                success: false,
+                message: "Array of fee structure IDs or class names is required.",
+            });
+            return;
+        }
+        const result = await batchDeleteFees(ids);
+        res.status(200).json(result);
+    }
+    catch (error) {
+        console.error("Error in batchDeleteFeesHandler:", error);
+        res.status(500).json({
+            success: false,
+            message: error.message || "Failed to execute batch deletion of fee structures.",
         });
     }
 };

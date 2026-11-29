@@ -20,4 +20,14 @@ export declare const getStudentStats: (req: Request, res: Response) => Promise<v
  * Delete a student record by ID or GR Number
  */
 export declare const deleteStudent: (req: Request, res: Response) => Promise<void>;
+/**
+ * PUT /api/data/students/:id
+ * Update student record
+ */
+export declare const updateStudent: (req: Request, res: Response) => Promise<void>;
+/**
+ * POST /api/data/students/batch-delete
+ * Bulk delete student records
+ */
+export declare const batchDeleteStudentsHandler: (req: Request, res: Response) => Promise<void>;
 //# sourceMappingURL=data.controller.d.ts.map

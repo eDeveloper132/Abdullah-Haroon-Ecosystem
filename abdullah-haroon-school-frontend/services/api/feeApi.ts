@@ -122,3 +122,58 @@ export const deleteFeeStructureApi = async (id: string): Promise<{ success: bool
     };
   }
 };
+
+/**
+ * Update a class fee structure
+ */
+export const updateFeeStructureApi = async (
+  id: string,
+  payload: Partial<FeePayload>
+): Promise<{ success: boolean; message: string; data?: any }> => {
+  const baseUrl = getBaseUrl();
+  try {
+    const res = await fetch(`${baseUrl}/api/fee/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    return {
+      success: res.ok && data.success !== false,
+      message: data.message || (res.ok ? "Fee structure updated" : "Failed to update fee structure"),
+      data: data.data,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      message: err.message || "Network error while updating fee structure.",
+    };
+  }
+};
+
+/**
+ * Batch delete multiple fee structures
+ */
+export const batchDeleteFeeStructuresApi = async (
+  ids: string[]
+): Promise<{ success: boolean; message: string; deletedCount?: number }> => {
+  const baseUrl = getBaseUrl();
+  try {
+    const res = await fetch(`${baseUrl}/api/fee/batch-delete`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids }),
+    });
+    const data = await res.json();
+    return {
+      success: res.ok && data.success !== false,
+      message: data.message || (res.ok ? "Fee structures deleted" : "Failed batch deletion"),
+      deletedCount: data.deletedCount,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      message: err.message || "Network error while batch deleting fee structures.",
+    };
+  }
+};

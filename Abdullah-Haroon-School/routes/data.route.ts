@@ -1,5 +1,12 @@
 import express from "express";
-import { uploadData, getStudents, getStudentStats, deleteStudent } from "../controllers/data.controller.js";
+import {
+  uploadData,
+  getStudents,
+  getStudentStats,
+  deleteStudent,
+  updateStudent,
+  batchDeleteStudentsHandler,
+} from "../controllers/data.controller.js";
 import { uploadFeeData, getFeeStructures, getFeeStats, deleteFeeStructure } from "../controllers/fee.controller.js";
 
 const router = express.Router();
@@ -12,6 +19,12 @@ router.get("/students", getStudents);
 
 // Fetch students stats
 router.get("/stats", getStudentStats);
+
+// Batch delete students
+router.post("/students/batch-delete", batchDeleteStudentsHandler);
+
+// Update student record
+router.put("/students/:id", updateStudent);
 
 // Delete student record
 router.delete("/students/:id", deleteStudent);

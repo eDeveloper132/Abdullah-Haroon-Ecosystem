@@ -158,3 +158,133 @@ export const deleteVoucherApi = async (id: string): Promise<{ success: boolean; 
     };
   }
 };
+
+/**
+ * Batch delete multiple voucher records
+ */
+export const batchDeleteVouchersApi = async (
+  ids: string[]
+): Promise<{ success: boolean; message: string; deletedCount?: number }> => {
+  const baseUrl = getBaseUrl();
+  try {
+    const res = await fetch(`${baseUrl}/api/vouchers/batch-delete`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids }),
+    });
+    const data = await res.json();
+    return {
+      success: res.ok && data.success !== false,
+      message: data.message || (res.ok ? "Vouchers deleted" : "Failed batch deletion"),
+      deletedCount: data.deletedCount,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      message: err.message || "Network error while batch deleting vouchers.",
+    };
+  }
+};
+
+/**
+ * Reverse fee collection (Cashier refund / reversal)
+ */
+export const reverseFeeApi = async (payload: {
+  target: string;
+  operatorId?: string;
+  reason?: string;
+}): Promise<{ success: boolean; message: string; voucher?: FeeVoucherRecord }> => {
+  const baseUrl = getBaseUrl();
+  try {
+    const res = await fetch(`${baseUrl}/api/vouchers/reverse`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    return data;
+  } catch (err: any) {
+    return {
+      success: false,
+      message: err.message || "Network error while reversing fee collection.",
+    };
+  }
+};
+
+/**
+ * Manually create a single voucher
+ */
+export const createSingleVoucherApi = async (payload: {
+  gr_number: string;
+  billing_month: string;
+  due_date?: string;
+  base_fee?: number;
+  late_fee_amount?: number;
+  notes?: string;
+  userId?: string;
+}): Promise<{ success: boolean; message: string; voucher?: FeeVoucherRecord }> => {
+  const baseUrl = getBaseUrl();
+  try {
+    const res = await fetch(`${baseUrl}/api/vouchers/create-single`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    return data;
+  } catch (err: any) {
+    return {
+      success: false,
+      message: err.message || "Network error while creating single voucher.",
+    };
+  }
+};
+
+/**
+ * Fetch paid receipts list
+ */
+export const getReceiptsApi = async (params: {
+  page?: number;
+  limit?: number;
+  q?: string;
+  billingMonth?: string;
+} = {}): Promise<{
+  success: boolean;
+  data: FeeVoucherRecord[];
+  total: number;
+  page: number;
+  totalPages: number;
+  count: number;
+  message?: string;
+}> => {
+  const baseUrl = getBaseUrl();
+  const searchParams = new URLSearchParams();
+  if (params.page) searchParams.set("page", String(params.page));
+  if (params.limit) searchParams.set("limit", String(params.limit));
+  if (params.q) searchParams.set("q", params.q);
+  if (params.billingMonth) searchParams.set("billingMonth", params.billingMonth);
+
+  try {
+    const res = await fetch(`${baseUrl}/api/vouchers/receipts?${searchParams.toString()}`);
+    const data = await res.json();
+    return {
+      success: res.ok && data.success !== false,
+      data: data.data || [],
+      total: data.total || 0,
+      page: data.page || 1,
+      totalPages: data.totalPages || 1,
+      count: data.count || 0,
+      message: data.message,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      data: [],
+      total: 0,
+      page: 1,
+      totalPages: 1,
+      count: 0,
+      message: err.message || "Failed to load receipts.",
+    };
+  }
+};

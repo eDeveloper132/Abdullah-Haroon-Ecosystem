@@ -98,4 +98,78 @@ export declare const deleteVoucherById: (idOrVoucherNo: string) => Promise<{
         id: string;
     };
 }>;
+/**
+ * Bulk delete vouchers by array of IDs or Voucher Numbers
+ */
+export declare const batchDeleteVouchers: (idsOrVoucherNos: string[]) => Promise<{
+    success: boolean;
+    deletedCount: number;
+    message: string;
+}>;
+/**
+ * Reverse a fee collection (Cashier Refund / Reversal)
+ */
+export declare const reverseFeeCollection: (target: string, options?: {
+    operatorId?: string;
+    reason?: string;
+}) => Promise<{
+    success: boolean;
+    message: string;
+    voucher?: never;
+} | {
+    success: boolean;
+    message: string;
+    voucher: import("mongoose").Document<unknown, {}, IFeeVoucher, {}, import("mongoose").DefaultSchemaOptions> & IFeeVoucher & Required<{
+        _id: import("mongoose").Types.ObjectId;
+    }> & {
+        __v: number;
+    } & {
+        id: string;
+    };
+}>;
+/**
+ * Create a single manual fee voucher for a student
+ */
+export declare const createSingleVoucher: (payload: {
+    gr_number: string;
+    billing_month: string;
+    due_date?: string;
+    base_fee?: number;
+    late_fee_amount?: number;
+    notes?: string;
+    userId?: string;
+}) => Promise<{
+    voucher?: never;
+    success: boolean;
+    message: string;
+} | {
+    success: boolean;
+    message: string;
+    voucher: import("mongoose").Document<unknown, {}, IFeeVoucher, {}, import("mongoose").DefaultSchemaOptions> & IFeeVoucher & Required<{
+        _id: import("mongoose").Types.ObjectId;
+    }> & {
+        __v: number;
+    } & {
+        id: string;
+    };
+}>;
+/**
+ * Fetch paid receipts list
+ */
+export declare const fetchReceipts: (params?: {
+    page?: number | undefined;
+    limit?: number | undefined;
+    q?: string | undefined;
+    billingMonth?: string | undefined;
+}) => Promise<{
+    data: (IFeeVoucher & Required<{
+        _id: import("mongoose").Types.ObjectId;
+    }> & {
+        __v: number;
+    })[];
+    total: number;
+    page: number;
+    totalPages: number;
+    count: number;
+}>;
 //# sourceMappingURL=voucher.service.d.ts.map

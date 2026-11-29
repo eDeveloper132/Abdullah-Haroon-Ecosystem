@@ -90,4 +90,30 @@ export declare const deleteStudentById: (idOrGr: string) => Promise<{
         id: string;
     };
 }>;
+/**
+ * Update a student record by ID or GR Number
+ */
+export declare const updateStudentById: (idOrGr: string, updates: any) => Promise<{
+    success: boolean;
+    message: string;
+    data: null;
+} | {
+    success: boolean;
+    message: string;
+    data: import("mongoose").Document<unknown, {}, IStudent, {}, import("mongoose").DefaultSchemaOptions> & IStudent & Required<{
+        _id: import("mongoose").Types.ObjectId;
+    }> & {
+        __v: number;
+    } & {
+        id: string;
+    };
+}>;
+/**
+ * Bulk delete students by array of IDs or GR Numbers
+ */
+export declare const batchDeleteStudents: (idsOrGrs: string[]) => Promise<{
+    success: boolean;
+    deletedCount: number;
+    message: string;
+}>;
 //# sourceMappingURL=student.service.d.ts.map

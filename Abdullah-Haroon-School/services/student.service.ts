@@ -263,3 +263,70 @@ export const deleteStudentById = async (idOrGr: string) => {
     data: deleted,
   };
 };
+
+/**
+ * Update a student record by ID or GR Number
+ */
+export const updateStudentById = async (idOrGr: string, updates: any) => {
+  let filter: any = { gr_number: idOrGr.trim() };
+  if (idOrGr.match(/^[0-9a-fA-F]{24}$/)) {
+    filter = { _id: idOrGr };
+  }
+
+  // Handle Orphanage student rule if student_type changed
+  if (updates.student_type && String(updates.student_type).toLowerCase() === "orphanage") {
+    updates.student_type = "Orphanage";
+    updates.fee_exempt = true;
+  } else if (updates.fee_exempt !== undefined) {
+    updates.fee_exempt = parseBoolean(updates.fee_exempt);
+  }
+
+  if (updates.admission_date) {
+    updates.admission_date = parseDate(updates.admission_date);
+  }
+
+  const updated = await Student.findOneAndUpdate(filter, { $set: updates }, { new: true, runValidators: true });
+
+  if (!updated) {
+    return {
+      success: false,
+      message: `Student with identifier "${idOrGr}" not found.`,
+      data: null,
+    };
+  }
+
+  return {
+    success: true,
+    message: `Student ${updated.student_name} (GR #${updated.gr_number}) successfully updated.`,
+    data: updated,
+  };
+};
+
+/**
+ * Bulk delete students by array of IDs or GR Numbers
+ */
+export const batchDeleteStudents = async (idsOrGrs: string[]) => {
+  if (!Array.isArray(idsOrGrs) || idsOrGrs.length === 0) {
+    return {
+      success: false,
+      deletedCount: 0,
+      message: "No student IDs provided for batch deletion.",
+    };
+  }
+
+  const objectIds = idsOrGrs.filter((id) => id.match(/^[0-9a-fA-F]{24}$/));
+  const grNumbers = idsOrGrs.map((id) => id.trim());
+
+  const result = await Student.deleteMany({
+    $or: [
+      { _id: { $in: objectIds } },
+      { gr_number: { $in: grNumbers } },
+    ],
+  });
+
+  return {
+    success: true,
+    deletedCount: result.deletedCount || 0,
+    message: `Successfully deleted ${result.deletedCount || 0} student record(s).`,
+  };
+};

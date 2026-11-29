@@ -1,5 +1,5 @@
 import { connectDB } from "../db/mongoose.js";
-import { sanitizeStudent, validateStudent, saveStudentOrSkip, processBatchStudents, fetchStudentsList, computeStudentStats, deleteStudentById, } from "../services/student.service.js";
+import { sanitizeStudent, validateStudent, saveStudentOrSkip, processBatchStudents, fetchStudentsList, computeStudentStats, deleteStudentById, updateStudentById, batchDeleteStudents, } from "../services/student.service.js";
 /**
  * POST /api/data/upload
  * Saves a student record (or an array of students) to MongoDB.
@@ -129,6 +129,64 @@ export const deleteStudent = async (req, res) => {
         res.status(500).json({
             success: false,
             message: error.message || "Failed to delete student record.",
+        });
+    }
+};
+/**
+ * PUT /api/data/students/:id
+ * Update student record
+ */
+export const updateStudent = async (req, res) => {
+    try {
+        await connectDB();
+        const rawId = req.params.id;
+        const id = Array.isArray(rawId) ? rawId[0] : rawId;
+        if (!id) {
+            res.status(400).json({
+                success: false,
+                message: "Student ID or GR Number parameter is required.",
+            });
+            return;
+        }
+        const updates = req.body;
+        const result = await updateStudentById(id, updates);
+        if (!result.success) {
+            res.status(404).json(result);
+            return;
+        }
+        res.status(200).json(result);
+    }
+    catch (error) {
+        console.error("Error in updateStudent controller:", error);
+        res.status(500).json({
+            success: false,
+            message: error.message || "Failed to update student record.",
+        });
+    }
+};
+/**
+ * POST /api/data/students/batch-delete
+ * Bulk delete student records
+ */
+export const batchDeleteStudentsHandler = async (req, res) => {
+    try {
+        await connectDB();
+        const { ids } = req.body || {};
+        if (!Array.isArray(ids) || ids.length === 0) {
+            res.status(400).json({
+                success: false,
+                message: "Array of student IDs or GR Numbers is required.",
+            });
+            return;
+        }
+        const result = await batchDeleteStudents(ids);
+        res.status(200).json(result);
+    }
+    catch (error) {
+        console.error("Error in batchDeleteStudentsHandler:", error);
+        res.status(500).json({
+            success: false,
+            message: error.message || "Failed to execute batch deletion of students.",
         });
     }
 };

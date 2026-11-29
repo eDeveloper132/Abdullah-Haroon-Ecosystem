@@ -7,12 +7,18 @@ import {
   getVouchersApi,
   getVoucherStatsApi,
   deleteVoucherApi,
+  batchDeleteVouchersApi,
+  reverseFeeApi,
+  getReceiptsApi,
 } from "../../services/api/voucherApi";
 import { Navbar } from "../../components/common/Navbar";
 import { VoucherStatsCards } from "../../components/vouchers/VoucherStatsCards";
 import { VoucherTable } from "../../components/vouchers/VoucherTable";
 import { Voucher3PartStrip } from "../../components/vouchers/Voucher3PartStrip";
 import { FeeCollectionModal } from "../../components/vouchers/FeeCollectionModal";
+import { ReceiptSlipModal } from "../../components/vouchers/ReceiptSlipModal";
+import { CreateSingleVoucherModal } from "../../components/vouchers/CreateSingleVoucherModal";
+import { ReceiptsTable } from "../../components/vouchers/ReceiptsTable";
 
 const getDefaultMonth = (): string => {
   const d = new Date();
@@ -26,7 +32,7 @@ export default function VouchersPage() {
   const [selectedClass, setSelectedClass] = useState<string>("all");
   const [selectedStatus, setSelectedStatus] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
-  const [activeTab, setActiveTab] = useState<"ledger" | "print-preview">("ledger");
+  const [activeTab, setActiveTab] = useState<"ledger" | "print-preview" | "receipts">("ledger");
 
   const [vouchers, setVouchers] = useState<FeeVoucherRecord[]>([]);
   const [totalCount, setTotalCount] = useState<number>(0);
@@ -38,17 +44,34 @@ export default function VouchersPage() {
   const [generating, setGenerating] = useState<boolean>(false);
   const [generationMsg, setGenerationMsg] = useState<string>("");
 
+  // Receipts tab state
+  const [receipts, setReceipts] = useState<FeeVoucherRecord[]>([]);
+  const [receiptsTotal, setReceiptsTotal] = useState<number>(0);
+  const [receiptsPage, setReceiptsPage] = useState<number>(1);
+  const [receiptsTotalPages, setReceiptsTotalPages] = useState<number>(1);
+  const [receiptsLoading, setReceiptsLoading] = useState<boolean>(false);
+  const [reversingId, setReversingId] = useState<string | null>(null);
+
   // Print view state (single voucher or all filtered vouchers)
   const [voucherToPrint, setVoucherToPrint] = useState<FeeVoucherRecord | null>(null);
 
-  // Collect modal state
+  // Modals
   const [isCollectModalOpen, setIsCollectModalOpen] = useState<boolean>(false);
   const [voucherToCollect, setVoucherToCollect] = useState<FeeVoucherRecord | null>(null);
 
+  const [isReceiptModalOpen, setIsReceiptModalOpen] = useState<boolean>(false);
+  const [voucherForReceipt, setVoucherForReceipt] = useState<FeeVoucherRecord | null>(null);
+
+  const [isCreateSingleModalOpen, setIsCreateSingleModalOpen] = useState<boolean>(false);
+
   useEffect(() => {
-    loadVouchers(1, searchQuery);
+    if (activeTab === "receipts") {
+      loadReceipts(1, searchQuery);
+    } else {
+      loadVouchers(1, searchQuery);
+    }
     loadStats();
-  }, [billingMonth, selectedClass, selectedStatus]);
+  }, [billingMonth, selectedClass, selectedStatus, activeTab]);
 
   const loadVouchers = async (targetPage: number = 1, query: string = searchQuery) => {
     setLoading(true);
@@ -69,6 +92,23 @@ export default function VouchersPage() {
     setLoading(false);
   };
 
+  const loadReceipts = async (targetPage: number = 1, query: string = searchQuery) => {
+    setReceiptsLoading(true);
+    const res = await getReceiptsApi({
+      billingMonth,
+      q: query,
+      page: targetPage,
+      limit: 25,
+    });
+    if (res.success) {
+      setReceipts(res.data);
+      setReceiptsTotal(res.total || res.data.length);
+      setReceiptsPage(res.page || targetPage);
+      setReceiptsTotalPages(res.totalPages || 1);
+    }
+    setReceiptsLoading(false);
+  };
+
   const loadStats = async () => {
     const res = await getVoucherStatsApi(billingMonth);
     if (res.success && res.stats) {
@@ -85,6 +125,41 @@ export default function VouchersPage() {
     setDeletingId(null);
 
     if (res.success) {
+      loadVouchers(page, searchQuery);
+      loadStats();
+    } else {
+      alert("Error: " + res.message);
+    }
+  };
+
+  const handleBatchDeleteVouchers = async (ids: string[]) => {
+    const res = await batchDeleteVouchersApi(ids);
+    if (res.success) {
+      loadVouchers(1, searchQuery);
+      loadStats();
+    } else {
+      alert("Error: " + res.message);
+    }
+  };
+
+  const handleReversePayment = async (voucher: FeeVoucherRecord) => {
+    const reason = prompt(
+      `Enter reason for reversing payment for Receipt #${voucher.receipt_no} (${voucher.student_name}):`,
+      "Accidental cashier entry / Student request"
+    );
+    if (!reason) return;
+
+    setReversingId(voucher._id);
+    const res = await reverseFeeApi({
+      target: voucher.voucher_no,
+      reason,
+      operatorId: "ADMIN",
+    });
+    setReversingId(null);
+
+    if (res.success) {
+      alert(res.message);
+      loadReceipts(receiptsPage, searchQuery);
       loadVouchers(page, searchQuery);
       loadStats();
     } else {
@@ -133,6 +208,11 @@ export default function VouchersPage() {
     }, 300);
   };
 
+  const handleOpenReceiptSlip = (v: FeeVoucherRecord) => {
+    setVoucherForReceipt(v);
+    setIsReceiptModalOpen(true);
+  };
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-zinc-100 to-emerald-50/20 text-slate-900">
       <div className="print:hidden">
@@ -147,11 +227,21 @@ export default function VouchersPage() {
               Fee Voucher & Billing Management
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Automated monthly billing, arrears roll-over, 3-part strip voucher printing, and fee collection.
+              Automated monthly billing, arrears roll-over, 3-part strip voucher printing, and digital fee collection.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={() => setIsCreateSingleModalOpen(true)}
+              className="px-3.5 py-2 bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 rounded-xl text-xs font-semibold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
+            >
+              <svg className="w-3.5 h-3.5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" />
+              </svg>
+              Issue Single Voucher
+            </button>
+
             <button
               onClick={handleBulkGenerate}
               disabled={generating}
@@ -215,6 +305,16 @@ export default function VouchersPage() {
               >
                 3-Part Strip Printable Vouchers
               </button>
+              <button
+                onClick={() => setActiveTab("receipts")}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                  activeTab === "receipts"
+                    ? "bg-emerald-600 text-white shadow-2xs"
+                    : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                }`}
+              >
+                Official Receipts Ledger
+              </button>
             </div>
 
             {activeTab === "print-preview" && vouchers.length > 0 && (
@@ -242,45 +342,51 @@ export default function VouchersPage() {
               />
             </div>
 
-            <div>
-              <label className="block text-[10px] font-semibold text-slate-500 uppercase mb-0.5">Filter Class</label>
-              <select
-                value={selectedClass}
-                onChange={(e) => setSelectedClass(e.target.value)}
-                className="w-full text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 font-medium text-slate-800"
-              >
-                <option value="all">All Classes</option>
-                <option value="Nursery">Nursery</option>
-                <option value="Prep">Prep</option>
-                <option value="Class 1">Class 1</option>
-                <option value="Class 2">Class 2</option>
-                <option value="Class 3">Class 3</option>
-                <option value="Class 4">Class 4</option>
-                <option value="Class 5">Class 5</option>
-                <option value="Class 6">Class 6</option>
-                <option value="Class 7">Class 7</option>
-                <option value="Class 8">Class 8</option>
-                <option value="Class 9">Class 9</option>
-                <option value="Class 10">Class 10</option>
-              </select>
-            </div>
+            {activeTab !== "receipts" && (
+              <>
+                <div>
+                  <label className="block text-[10px] font-semibold text-slate-500 uppercase mb-0.5">Filter Class</label>
+                  <select
+                    value={selectedClass}
+                    onChange={(e) => setSelectedClass(e.target.value)}
+                    className="w-full text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 font-medium text-slate-800"
+                  >
+                    <option value="all">All Classes</option>
+                    <option value="Nursery">Nursery</option>
+                    <option value="Prep">Prep</option>
+                    <option value="Class 1">Class 1</option>
+                    <option value="Class 2">Class 2</option>
+                    <option value="Class 3">Class 3</option>
+                    <option value="Class 4">Class 4</option>
+                    <option value="Class 5">Class 5</option>
+                    <option value="Class 6">Class 6</option>
+                    <option value="Class 7">Class 7</option>
+                    <option value="Class 8">Class 8</option>
+                    <option value="Class 9">Class 9</option>
+                    <option value="Class 10">Class 10</option>
+                  </select>
+                </div>
 
-            <div>
-              <label className="block text-[10px] font-semibold text-slate-500 uppercase mb-0.5">Payment Status</label>
-              <select
-                value={selectedStatus}
-                onChange={(e) => setSelectedStatus(e.target.value)}
-                className="w-full text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 font-medium text-slate-800"
-              >
-                <option value="all">All Statuses</option>
-                <option value="Unpaid">Unpaid</option>
-                <option value="Paid">Paid</option>
-                <option value="Exempt">Exempt (Orphanage)</option>
-              </select>
-            </div>
+                <div>
+                  <label className="block text-[10px] font-semibold text-slate-500 uppercase mb-0.5">Payment Status</label>
+                  <select
+                    value={selectedStatus}
+                    onChange={(e) => setSelectedStatus(e.target.value)}
+                    className="w-full text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 font-medium text-slate-800"
+                  >
+                    <option value="all">All Statuses</option>
+                    <option value="Unpaid">Unpaid</option>
+                    <option value="Paid">Paid</option>
+                    <option value="Exempt">Exempt (Orphanage)</option>
+                  </select>
+                </div>
+              </>
+            )}
 
-            <div>
-              <label className="block text-[10px] font-semibold text-slate-500 uppercase mb-0.5">Search GR / Name / Voucher</label>
+            <div className={activeTab === "receipts" ? "col-span-3" : ""}>
+              <label className="block text-[10px] font-semibold text-slate-500 uppercase mb-0.5">
+                {activeTab === "receipts" ? "Search Receipt # / GR # / Student / Cashier" : "Search GR / Name / Voucher"}
+              </label>
               <input
                 type="text"
                 placeholder="Search..."
@@ -288,7 +394,11 @@ export default function VouchersPage() {
                 onChange={(e) => {
                   const val = e.target.value;
                   setSearchQuery(val);
-                  loadVouchers(1, val);
+                  if (activeTab === "receipts") {
+                    loadReceipts(1, val);
+                  } else {
+                    loadVouchers(1, val);
+                  }
                 }}
                 className="w-full text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-800"
               />
@@ -312,6 +422,8 @@ export default function VouchersPage() {
               setIsCollectModalOpen(true);
             }}
             onDeleteVoucher={handleDeleteVoucher}
+            onBatchDeleteVouchers={handleBatchDeleteVouchers}
+            onViewReceipt={handleOpenReceiptSlip}
           />
         )}
 
@@ -341,6 +453,21 @@ export default function VouchersPage() {
             )}
           </div>
         )}
+
+        {/* Tab 3: Official Receipts Ledger */}
+        {activeTab === "receipts" && (
+          <ReceiptsTable
+            receipts={receipts}
+            total={receiptsTotal}
+            page={receiptsPage}
+            totalPages={receiptsTotalPages}
+            loading={receiptsLoading}
+            reversingId={reversingId}
+            onPageChange={(p) => loadReceipts(p, searchQuery)}
+            onPrintReceipt={handleOpenReceiptSlip}
+            onReversePayment={handleReversePayment}
+          />
+        )}
       </main>
 
       {/* Fee Collection & Digital Receipt Modal */}
@@ -348,6 +475,25 @@ export default function VouchersPage() {
         isOpen={isCollectModalOpen}
         onClose={() => setIsCollectModalOpen(false)}
         initialVoucher={voucherToCollect}
+        onSuccess={() => {
+          loadVouchers();
+          loadReceipts();
+          loadStats();
+        }}
+      />
+
+      {/* Official Receipt Slip Modal (Printable) */}
+      <ReceiptSlipModal
+        isOpen={isReceiptModalOpen}
+        onClose={() => setIsReceiptModalOpen(false)}
+        voucher={voucherForReceipt}
+      />
+
+      {/* Issue Single Voucher Modal */}
+      <CreateSingleVoucherModal
+        isOpen={isCreateSingleModalOpen}
+        onClose={() => setIsCreateSingleModalOpen(false)}
+        defaultMonth={billingMonth}
         onSuccess={() => {
           loadVouchers();
           loadStats();

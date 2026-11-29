@@ -218,6 +218,80 @@ export const deleteFeeById = async (idOrClass: string) => {
 };
 
 /**
+ * Update a fee structure by ID or class name
+ */
+export const updateFeeById = async (idOrClass: string, updates: any) => {
+  let filter: any = {
+    class_name: { $regex: new RegExp(`^${escapeRegex(idOrClass.trim())}$`, "i") },
+  };
+  if (idOrClass.match(/^[0-9a-fA-F]{24}$/)) {
+    filter = { _id: idOrClass };
+  }
+
+  if (updates.monthly_tuition_fee !== undefined) {
+    updates.monthly_tuition_fee = parseNumber(updates.monthly_tuition_fee, 0);
+  }
+  if (updates.admission_fee !== undefined) {
+    updates.admission_fee = parseNumber(updates.admission_fee, 0);
+  }
+  if (updates.due_day_of_month !== undefined) {
+    updates.due_day_of_month = Math.min(31, Math.max(1, parseNumber(updates.due_day_of_month, 10)));
+  }
+  if (updates.late_fee_amount !== undefined) {
+    updates.late_fee_amount = parseNumber(updates.late_fee_amount, 0);
+  }
+
+  const updated = await FeeStructure.findOneAndUpdate(
+    filter,
+    { $set: updates },
+    { new: true, runValidators: true }
+  );
+
+  if (!updated) {
+    return {
+      success: false,
+      message: `Fee structure with identifier "${idOrClass}" not found.`,
+      data: null,
+    };
+  }
+
+  return {
+    success: true,
+    message: `Fee structure for class "${updated.class_name}" successfully updated.`,
+    data: updated,
+  };
+};
+
+/**
+ * Bulk delete fee structures by array of IDs or class names
+ */
+export const batchDeleteFees = async (idsOrClasses: string[]) => {
+  if (!Array.isArray(idsOrClasses) || idsOrClasses.length === 0) {
+    return {
+      success: false,
+      deletedCount: 0,
+      message: "No fee structure IDs provided for batch deletion.",
+    };
+  }
+
+  const objectIds = idsOrClasses.filter((id) => id.match(/^[0-9a-fA-F]{24}$/));
+  const classNames = idsOrClasses.map((c) => c.trim());
+
+  const result = await FeeStructure.deleteMany({
+    $or: [
+      { _id: { $in: objectIds } },
+      { class_name: { $in: classNames } },
+    ],
+  });
+
+  return {
+    success: true,
+    deletedCount: result.deletedCount || 0,
+    message: `Successfully deleted ${result.deletedCount || 0} fee structure(s).`,
+  };
+};
+
+/**
  * Compute aggregate fee stats
  */
 export const computeFeeStats = async () => {

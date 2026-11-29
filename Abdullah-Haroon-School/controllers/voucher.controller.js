@@ -1,5 +1,5 @@
 import { connectDB } from "../db/mongoose.js";
-import { generateMonthlyVouchers, collectFee, fetchVouchers, computeVoucherStats, deleteVoucherById, } from "../services/voucher.service.js";
+import { generateMonthlyVouchers, collectFee, fetchVouchers, computeVoucherStats, deleteVoucherById, batchDeleteVouchers, reverseFeeCollection, createSingleVoucher, fetchReceipts, } from "../services/voucher.service.js";
 /**
  * POST /api/vouchers/generate
  * One-Click Bulk Monthly Voucher Generation
@@ -148,6 +148,117 @@ export const deleteVoucherHandler = async (req, res) => {
         res.status(500).json({
             success: false,
             message: error.message || "Failed to delete fee voucher.",
+        });
+    }
+};
+/**
+ * POST /api/vouchers/batch-delete
+ * Bulk delete vouchers
+ */
+export const batchDeleteVouchersHandler = async (req, res) => {
+    try {
+        await connectDB();
+        const { ids } = req.body || {};
+        if (!Array.isArray(ids) || ids.length === 0) {
+            res.status(400).json({
+                success: false,
+                message: "Array of voucher IDs or voucher numbers is required.",
+            });
+            return;
+        }
+        const result = await batchDeleteVouchers(ids);
+        res.status(200).json(result);
+    }
+    catch (error) {
+        console.error("Error in batchDeleteVouchersHandler:", error);
+        res.status(500).json({
+            success: false,
+            message: error.message || "Failed to execute batch deletion of vouchers.",
+        });
+    }
+};
+/**
+ * POST /api/vouchers/reverse
+ * Reverse a fee collection (Cashier Refund / Reversal)
+ */
+export const reverseFeeHandler = async (req, res) => {
+    try {
+        await connectDB();
+        const { target, operatorId, reason } = req.body || {};
+        if (!target) {
+            res.status(400).json({
+                success: false,
+                message: "Voucher number, receipt number, or ID is required for reversal.",
+            });
+            return;
+        }
+        const result = await reverseFeeCollection(target, { operatorId, reason });
+        if (!result.success) {
+            res.status(400).json(result);
+            return;
+        }
+        res.status(200).json(result);
+    }
+    catch (error) {
+        console.error("Error in reverseFeeHandler:", error);
+        res.status(500).json({
+            success: false,
+            message: error.message || "Failed to reverse fee collection.",
+        });
+    }
+};
+/**
+ * POST /api/vouchers/create-single
+ * Manually issue a single voucher
+ */
+export const createSingleVoucherHandler = async (req, res) => {
+    try {
+        await connectDB();
+        const payload = req.body || {};
+        if (!payload.gr_number || !payload.billing_month) {
+            res.status(400).json({
+                success: false,
+                message: "gr_number and billing_month are required.",
+            });
+            return;
+        }
+        const result = await createSingleVoucher(payload);
+        if (!result.success) {
+            res.status(400).json(result);
+            return;
+        }
+        res.status(201).json(result);
+    }
+    catch (error) {
+        console.error("Error in createSingleVoucherHandler:", error);
+        res.status(500).json({
+            success: false,
+            message: error.message || "Failed to create single voucher.",
+        });
+    }
+};
+/**
+ * GET /api/vouchers/receipts
+ * Fetch paid receipts ledger
+ */
+export const listReceiptsHandler = async (req, res) => {
+    try {
+        await connectDB();
+        const page = parseInt(String(req.query.page || "1"), 10);
+        const limit = parseInt(String(req.query.limit || "25"), 10);
+        const q = req.query.q ? String(req.query.q).trim() : undefined;
+        const billingMonth = req.query.billingMonth ? String(req.query.billingMonth).trim() : undefined;
+        const result = await fetchReceipts({ page, limit, q, billingMonth });
+        res.status(200).json({
+            success: true,
+            ...result,
+        });
+    }
+    catch (error) {
+        console.error("Error in listReceiptsHandler:", error);
+        res.status(500).json({
+            success: false,
+            message: error.message || "Failed to fetch receipts.",
         });
     }
 };

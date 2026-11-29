@@ -1,0 +1,199 @@
+"use client";
+
+import React, { useState, useEffect } from "react";
+import type { StudentPayload } from "../../types/student";
+import { updateStudentApi } from "../../services/api/studentApi";
+
+interface EditStudentModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  student: (StudentPayload & { _id?: string }) | null;
+  onSuccess: () => void;
+}
+
+export const EditStudentModal: React.FC<EditStudentModalProps> = ({
+  isOpen,
+  onClose,
+  student,
+  onSuccess,
+}) => {
+  const [formData, setFormData] = useState<Partial<StudentPayload>>({});
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (student) {
+      setFormData({
+        gr_number: student.gr_number,
+        student_name: student.student_name,
+        father_name: student.father_name,
+        class_name: student.class_name,
+        section: student.section || "A",
+        student_type: student.student_type || "Regular",
+        fee_exempt: student.fee_exempt ?? false,
+        status: student.status || "active",
+        admission_date: student.admission_date,
+      });
+      setError("");
+    }
+  }, [student]);
+
+  if (!isOpen || !student) return null;
+
+  const handleTypeChange = (type: string) => {
+    const isOrphanage = type === "Orphanage";
+    setFormData((prev) => ({
+      ...prev,
+      student_type: type,
+      fee_exempt: isOrphanage ? true : prev.fee_exempt,
+    }));
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    setError("");
+
+    const targetId = student._id || student.gr_number;
+    const res = await updateStudentApi(targetId, formData);
+    setLoading(false);
+
+    if (res.success) {
+      onSuccess();
+      onClose();
+    } else {
+      setError(res.message || "Failed to update student record.");
+    }
+  };
+
+  const dateValue =
+    typeof formData.admission_date === "string"
+      ? formData.admission_date.split("T")[0]
+      : formData.admission_date instanceof Date
+      ? formData.admission_date.toISOString().split("T")[0]
+      : "";
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
+      <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full border border-slate-200 overflow-hidden">
+        <div className="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
+          <div>
+            <h3 className="text-base font-bold">Edit Student Record</h3>
+            <p className="text-xs text-slate-400">GR #{student.gr_number} • {student.student_name}</p>
+          </div>
+          <button
+            onClick={onClose}
+            className="text-slate-400 hover:text-white text-lg p-1 transition-colors cursor-pointer"
+          >
+            ✕
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+          {error && (
+            <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700">
+              {error}
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">Student Name *</label>
+              <input
+                type="text"
+                required
+                value={formData.student_name || ""}
+                onChange={(e) => setFormData({ ...formData, student_name: e.target.value })}
+                className="w-full text-xs px-3 py-2 border border-slate-300 rounded-lg text-slate-800"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">Father Name *</label>
+              <input
+                type="text"
+                required
+                value={formData.father_name || ""}
+                onChange={(e) => setFormData({ ...formData, father_name: e.target.value })}
+                className="w-full text-xs px-3 py-2 border border-slate-300 rounded-lg text-slate-800"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">Class *</label>
+              <input
+                type="text"
+                required
+                value={formData.class_name || ""}
+                onChange={(e) => setFormData({ ...formData, class_name: e.target.value })}
+                className="w-full text-xs px-3 py-2 border border-slate-300 rounded-lg text-slate-800"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">Section</label>
+              <input
+                type="text"
+                value={formData.section || ""}
+                onChange={(e) => setFormData({ ...formData, section: e.target.value })}
+                className="w-full text-xs px-3 py-2 border border-slate-300 rounded-lg text-slate-800"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">Category</label>
+              <select
+                value={formData.student_type || "Regular"}
+                onChange={(e) => handleTypeChange(e.target.value)}
+                className="w-full text-xs px-3 py-2 border border-slate-300 rounded-lg text-slate-800"
+              >
+                <option value="Regular">Regular Student</option>
+                <option value="Orphanage">Orphanage (Dar-ul-Kafala)</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">Status</label>
+              <select
+                value={formData.status || "active"}
+                onChange={(e) => setFormData({ ...formData, status: e.target.value })}
+                className="w-full text-xs px-3 py-2 border border-slate-300 rounded-lg text-slate-800"
+              >
+                <option value="active">Active</option>
+                <option value="inactive">Inactive</option>
+                <option value="struck_off">Struck Off</option>
+              </select>
+            </div>
+
+            <div className="col-span-2">
+              <label className="block text-xs font-semibold text-slate-600 mb-1">Admission Date</label>
+              <input
+                type="date"
+                value={dateValue}
+                onChange={(e) => setFormData({ ...formData, admission_date: e.target.value })}
+                className="w-full text-xs px-3 py-2 border border-slate-300 rounded-lg text-slate-800"
+              />
+            </div>
+          </div>
+
+          <div className="pt-4 border-t border-slate-100 flex items-center justify-end gap-3">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-medium rounded-xl cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={loading}
+              className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-md transition-all cursor-pointer disabled:opacity-50"
+            >
+              {loading ? "Saving..." : "Save Changes"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
