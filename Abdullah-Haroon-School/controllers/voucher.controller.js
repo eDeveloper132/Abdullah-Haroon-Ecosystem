@@ -70,7 +70,7 @@ export const listVouchersHandler = async (req, res) => {
 export const collectFeeHandler = async (req, res) => {
     try {
         await connectDB();
-        const { voucher_no, gr_number, operatorId, postingDate, billingMonth } = req.body || {};
+        const { voucher_no, gr_number, operatorId, operatorName, payment_amount, payment_method, notes, postingDate, billingMonth, } = req.body || {};
         const target = voucher_no || gr_number;
         if (!target) {
             res.status(400).json({
@@ -81,6 +81,10 @@ export const collectFeeHandler = async (req, res) => {
         }
         const result = await collectFee(String(target), {
             operatorId,
+            operatorName,
+            payment_amount: payment_amount !== undefined ? Number(payment_amount) : undefined,
+            payment_method,
+            notes,
             postingDate: postingDate ? new Date(postingDate) : new Date(),
             billingMonth,
         });

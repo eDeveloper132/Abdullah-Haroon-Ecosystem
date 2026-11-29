@@ -1,4 +1,6 @@
 import { Student, type IStudent } from "../models/student.model.js";
+import { FeeVoucher } from "../models/voucher.model.js";
+import { FeePayment } from "../models/payment.model.js";
 import { escapeRegex, parseBoolean, parseDate } from "../utils/parsers.js";
 
 export interface SanitizedStudentInput {
@@ -7,10 +9,12 @@ export interface SanitizedStudentInput {
   father_name: string;
   class_name: string;
   section: string;
-  student_type: string;
+  student_type: "Regular" | "Orphanage" | string;
+  monthly_fee: number;
   fee_exempt: boolean;
-  status: string;
+  status: "Active" | "Left" | string;
   admission_date: Date | null;
+  left_date: Date | null;
 }
 
 export interface StudentProcessResult {
@@ -42,27 +46,41 @@ export const sanitizeStudent = (payload: any): SanitizedStudentInput => {
   const student_name = payload.student_name ? String(payload.student_name).trim() : "";
   const father_name = payload.father_name ? String(payload.father_name).trim() : "";
   const class_name = payload.class_name ? String(payload.class_name).trim() : "";
-  const section = payload.section ? String(payload.section).trim() : "A";
+  const section = payload.section ? String(payload.section).trim() : "";
   
-  // Enforce Orphanage rule: If student_type is Orphanage, fee_exempt is strictly true
+  // Enforce Orphanage rule: If student_type is Orphanage, fee_exempt is strictly true, monthly_fee is permanently 0
   const rawType = payload.student_type ? String(payload.student_type).trim() : "Regular";
   const isOrphanage = rawType.toLowerCase() === "orphanage";
   const student_type = isOrphanage ? "Orphanage" : (rawType.charAt(0).toUpperCase() + rawType.slice(1).toLowerCase());
+  
   const rawStatus = payload.status ? String(payload.status).trim().toLowerCase() : "active";
-  const status = rawStatus || "active";
+  const status: "Active" | "Left" = rawStatus === "left" ? "Left" : "Active";
   const fee_exempt = isOrphanage ? true : parseBoolean(payload.fee_exempt);
+  
+  // Individual agreed monthly fee (PKR 0 for Orphanage)
+  const monthly_fee = isOrphanage
+    ? 0
+    : payload.monthly_fee !== undefined && payload.monthly_fee !== null && payload.monthly_fee !== ""
+    ? Math.max(0, Number(payload.monthly_fee))
+    : payload.fee !== undefined && payload.fee !== null && payload.fee !== ""
+    ? Math.max(0, Number(payload.fee))
+    : 0;
+
   const admission_date = parseDate(payload.admission_date);
+  const left_date = status === "Left" ? (parseDate(payload.left_date) || new Date()) : null;
 
   return {
     gr_number,
     student_name,
     father_name,
     class_name,
-    section: section || "A",
+    section,
     student_type,
+    monthly_fee,
     fee_exempt,
-    status: status || "active",
+    status,
     admission_date,
+    left_date,
   };
 };
 
@@ -185,10 +203,38 @@ export const processBatchStudents = async (items: any[]): Promise<BatchProcessRe
 };
 
 /**
- * Fetch students list with pagination and search
+ * Fetch students list with pagination, search, status filter, and class filter
  */
-export const fetchStudentsList = async (page: number = 1, limit: number = 20, q?: string) => {
+export const fetchStudentsList = async (
+  page: number = 1,
+  limit: number = 20,
+  q?: string,
+  statusFilter?: string,
+  classNameFilter?: string,
+  studentTypeFilter?: string
+) => {
   const query: any = {};
+
+  // Status lifecycle filter (Active vs. Left repository)
+  if (statusFilter && statusFilter.toLowerCase() === "left") {
+    query.status = { $regex: /^left$/i };
+  } else if (statusFilter && statusFilter.toLowerCase() === "active") {
+    query.status = { $regex: /^active$/i };
+  } else if (statusFilter && statusFilter.toLowerCase() === "all") {
+    // Show all without status filtering
+  } else if (!q) {
+    // By default, display Active students as per Rule 7
+    query.status = { $regex: /^active$/i };
+  }
+
+  if (classNameFilter && classNameFilter.trim()) {
+    query.class_name = { $regex: new RegExp(`^${escapeRegex(classNameFilter.trim())}$`, "i") };
+  }
+
+  if (studentTypeFilter && studentTypeFilter.trim()) {
+    query.student_type = { $regex: new RegExp(`^${escapeRegex(studentTypeFilter.trim())}$`, "i") };
+  }
+
   if (q && q.trim()) {
     const safeQ = escapeRegex(q.trim());
     query.$or = [
@@ -218,10 +264,11 @@ export const fetchStudentsList = async (page: number = 1, limit: number = 20, q?
  * Compute aggregate student statistics
  */
 export const computeStudentStats = async () => {
-  const [total, active, feeExempt, classBreakdown] = await Promise.all([
+  const [total, active, feeExempt, leftCount, classBreakdown] = await Promise.all([
     Student.countDocuments(),
     Student.countDocuments({ status: { $regex: /^active$/i } }),
     Student.countDocuments({ fee_exempt: true }),
+    Student.countDocuments({ status: { $regex: /^left$/i } }),
     Student.aggregate([
       { $group: { _id: "$class_name", count: { $sum: 1 } } },
       { $sort: { _id: 1 } },
@@ -232,8 +279,104 @@ export const computeStudentStats = async () => {
     total,
     active,
     feeExempt,
+    left: leftCount,
     inactive: total - active,
     classBreakdown,
+  };
+};
+
+/**
+ * Toggle student lifecycle status (Rule 7: Active vs. Left)
+ * Preserves all past fee history, payment records, and vouchers intact.
+ */
+export const toggleStudentStatus = async (idOrGr: string, targetStatus: "Active" | "Left") => {
+  let filter: any = { gr_number: idOrGr.trim() };
+  if (idOrGr.match(/^[0-9a-fA-F]{24}$/)) {
+    filter = { _id: idOrGr };
+  }
+
+  const isLeft = targetStatus.toLowerCase() === "left";
+  const updates: any = {
+    status: isLeft ? "Left" : "Active",
+    left_date: isLeft ? new Date() : null,
+  };
+
+  const updated = await Student.findOneAndUpdate(filter, { $set: updates }, { new: true });
+  if (!updated) {
+    return {
+      success: false,
+      message: `Student with identifier "${idOrGr}" not found.`,
+      data: null,
+    };
+  }
+
+  return {
+    success: true,
+    message: isLeft
+      ? `Student ${updated.student_name} (GR #${updated.gr_number}) has been marked as Left. Historical records and vouchers are preserved.`
+      : `Student ${updated.student_name} (GR #${updated.gr_number}) has been successfully reactivated to Active status.`,
+    data: updated,
+  };
+};
+
+/**
+ * Individual Student Fee Ledger (Section 5 View 3)
+ * Comprehensive profile ledger displaying full payment history, voucher breakdown,
+ * total paid to date, and current balance due.
+ */
+export const getStudentFeeLedger = async (idOrGr: string) => {
+  let student = null;
+  if (idOrGr.match(/^[0-9a-fA-F]{24}$/)) {
+    student = await Student.findById(idOrGr).lean();
+  }
+  if (!student) {
+    student = await Student.findOne({ gr_number: idOrGr.trim() }).lean();
+  }
+
+  if (!student) {
+    return {
+      success: false,
+      message: `Student with identifier "${idOrGr}" not found.`,
+      data: null,
+    };
+  }
+
+  const [vouchers, payments] = await Promise.all([
+    FeeVoucher.find({ gr_number: student.gr_number }).sort({ billing_month: 1, createdAt: 1 }).lean(),
+    FeePayment.find({ gr_number: student.gr_number }).sort({ createdAt: 1 }).lean(),
+  ]);
+
+  let totalBilled = 0;
+  let totalPaid = 0;
+
+  for (const v of vouchers) {
+    const fee = v.monthly_fee || v.base_fee || 0;
+    const arrears = v.previous_arrears || v.arrears_amount || 0;
+    const payable = v.total_payable || v.total_payable_before_due || (fee + arrears);
+    const paid = v.amount_paid !== undefined ? v.amount_paid : (v.payment_status === "Paid" ? payable : 0);
+    
+    totalBilled += fee;
+    totalPaid += paid;
+  }
+
+  const currentBalanceDue = Math.max(0, totalBilled - totalPaid);
+
+  return {
+    success: true,
+    data: {
+      student,
+      vouchers,
+      payments,
+      summary: {
+        totalVouchers: vouchers.length,
+        totalPayments: payments.length,
+        totalBilled,
+        totalPaid,
+        currentBalanceDue,
+        monthly_fee: student.monthly_fee || 0,
+        status: student.status,
+      },
+    },
   };
 };
 
@@ -277,8 +420,23 @@ export const updateStudentById = async (idOrGr: string, updates: any) => {
   if (updates.student_type && String(updates.student_type).toLowerCase() === "orphanage") {
     updates.student_type = "Orphanage";
     updates.fee_exempt = true;
+    updates.monthly_fee = 0;
   } else if (updates.fee_exempt !== undefined) {
     updates.fee_exempt = parseBoolean(updates.fee_exempt);
+  }
+
+  if (updates.monthly_fee !== undefined && updates.monthly_fee !== null) {
+    updates.monthly_fee = Math.max(0, Number(updates.monthly_fee));
+  }
+
+  if (updates.status) {
+    const s = String(updates.status).trim().toLowerCase();
+    updates.status = s === "left" ? "Left" : "Active";
+    if (updates.status === "Left" && !updates.left_date) {
+      updates.left_date = new Date();
+    } else if (updates.status === "Active") {
+      updates.left_date = null;
+    }
   }
 
   if (updates.admission_date) {

@@ -116,10 +116,11 @@ export default function StudentUploadPage() {
         student_name: row.student_name,
         father_name: row.father_name,
         class_name: row.class_name,
-        section: row.section || "A",
+        section: row.section || "",
         student_type: row.student_type || "Regular",
-        fee_exempt: row.student_type.toLowerCase() === "orphanage" ? true : row.fee_exempt,
-        status: row.status || "active",
+        monthly_fee: row.student_type?.toLowerCase() === "orphanage" ? 0 : Number(row.monthly_fee) || 0,
+        fee_exempt: row.student_type?.toLowerCase() === "orphanage" ? true : row.fee_exempt,
+        status: row.status || "Active",
         admission_date: row.admission_date,
       };
 

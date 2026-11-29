@@ -28,6 +28,12 @@ export interface CollectFeeResult {
     voucher?: IFeeVoucher;
     receipt_no?: string;
     amount_paid?: number;
+    balance_remaining?: number;
+    payment_status?: "Paid" | "Partial";
+    payment_date?: string;
+    payment_time?: string;
+    recorded_by_name?: string;
+    recorded_by_user_id?: string;
     late_fee_applied?: number;
 }
 /**
@@ -43,16 +49,20 @@ export declare const getCurrentBillingMonth: () => string;
  */
 export declare const generateMonthlyVouchers: (options?: GenerateVouchersOptions) => Promise<VoucherGenerationResult>;
 /**
- * Step 5: Fee Collection & Receipt Generation
- * Checks due date:
- * - If paid on or before due date: late_fee_applied = 0
- * - If paid after due date: late_fee_applied = late_fee_amount
- * Generates sequential digital receipt REC-YYYYMM-XXX
+ * Step 4 & 5: Fee Collection & Partial Payment Recording (Rules 3, 5, 6)
+ * - Supports partial payments at collection time (carrying forward remaining balance).
+ * - Automatic staff attribution: captures recorded_by_name and recorded_by_user_id.
+ * - Exact server date (YYYY-MM-DD) and timestamp (HH:mm:ss) recorded into fee_payments table.
+ * - Zero late fee penalty applied.
  */
 export declare const collectFee: (voucher_no_or_gr: string, options?: {
-    operatorId?: string;
-    postingDate?: Date;
-    billingMonth?: string;
+    operatorId?: string | undefined;
+    operatorName?: string | undefined;
+    payment_amount?: number | undefined;
+    payment_method?: string | undefined;
+    notes?: string | undefined;
+    postingDate?: Date | undefined;
+    billingMonth?: string | undefined;
 }) => Promise<CollectFeeResult>;
 /**
  * Step 4: Class-Wise Voucher Querying (sorted by class and section for printing)
@@ -74,6 +84,7 @@ export declare const fetchVouchers: (params?: FetchVouchersParams) => Promise<{
 export declare const computeVoucherStats: (billingMonth?: string) => Promise<{
     totalVouchers: number;
     paidCount: number;
+    partialCount: number;
     unpaidCount: number;
     exemptCount: number;
     totalBilled: any;
@@ -154,7 +165,7 @@ export declare const createSingleVoucher: (payload: {
     };
 }>;
 /**
- * Fetch paid receipts list
+ * Fetch paid receipts list (Table 3: fee_payments & legacy voucher receipts)
  */
 export declare const fetchReceipts: (params?: {
     page?: number | undefined;
@@ -162,11 +173,30 @@ export declare const fetchReceipts: (params?: {
     q?: string | undefined;
     billingMonth?: string | undefined;
 }) => Promise<{
-    data: (IFeeVoucher & Required<{
+    data: (import("../models/payment.model.js").IFeePayment & Required<{
         _id: import("mongoose").Types.ObjectId;
     }> & {
         __v: number;
     })[];
+    total: number;
+    page: number;
+    totalPages: number;
+    count: number;
+} | {
+    data: {
+        _id: import("mongoose").Types.ObjectId;
+        receipt_no: string | undefined;
+        voucher_no: string;
+        gr_number: string;
+        student_name: string;
+        class_name: string;
+        amount_received: number;
+        payment_date: string | undefined;
+        payment_time: string | undefined;
+        recorded_by_name: string;
+        recorded_by_user_id: string;
+        billing_month: string;
+    }[];
     total: number;
     page: number;
     totalPages: number;

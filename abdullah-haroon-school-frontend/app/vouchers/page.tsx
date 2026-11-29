@@ -18,6 +18,7 @@ import { FeeCollectionModal } from "../../components/vouchers/FeeCollectionModal
 import { ReceiptSlipModal } from "../../components/vouchers/ReceiptSlipModal";
 import { CreateSingleVoucherModal } from "../../components/vouchers/CreateSingleVoucherModal";
 import { ReceiptsTable } from "../../components/vouchers/ReceiptsTable";
+import { StudentLedgerModal } from "../../components/students/StudentLedgerModal";
 
 const getDefaultMonth = (): string => {
   const d = new Date();
@@ -31,7 +32,10 @@ export default function VouchersPage() {
   const [selectedClass, setSelectedClass] = useState<string>("all");
   const [selectedStatus, setSelectedStatus] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
-  const [activeTab, setActiveTab] = useState<"ledger" | "print-preview" | "receipts">("ledger");
+  const [activeTab, setActiveTab] = useState<"pending" | "receipts" | "ledger-lookup" | "print-preview">("pending");
+  const [ledgerModalGr, setLedgerModalGr] = useState<string | null>(null);
+  const [isLedgerModalOpen, setIsLedgerModalOpen] = useState<boolean>(false);
+  const [searchGrInput, setSearchGrInput] = useState<string>("");
 
   const [vouchers, setVouchers] = useState<FeeVoucherRecord[]>([]);
   const [totalCount, setTotalCount] = useState<number>(0);
@@ -66,7 +70,7 @@ export default function VouchersPage() {
   useEffect(() => {
     if (activeTab === "receipts") {
       loadReceipts(1, searchQuery);
-    } else {
+    } else if (activeTab === "pending" || activeTab === "print-preview") {
       loadVouchers(1, searchQuery);
     }
     loadStats();
@@ -277,14 +281,34 @@ export default function VouchersPage() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
               <button
-                onClick={() => setActiveTab("ledger")}
+                onClick={() => setActiveTab("pending")}
                 className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                  activeTab === "ledger"
+                  activeTab === "pending"
                     ? "bg-emerald-600 text-white shadow-2xs"
                     : "bg-slate-100 text-slate-700 hover:bg-slate-200"
                 }`}
               >
-                Voucher Ledger Table
+                1. Pending Dues & Vouchers
+              </button>
+              <button
+                onClick={() => setActiveTab("receipts")}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                  activeTab === "receipts"
+                    ? "bg-emerald-600 text-white shadow-2xs"
+                    : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                }`}
+              >
+                2. Paid Records & Receipts
+              </button>
+              <button
+                onClick={() => setActiveTab("ledger-lookup")}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                  activeTab === "ledger-lookup"
+                    ? "bg-emerald-600 text-white shadow-2xs"
+                    : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                }`}
+              >
+                3. Student Fee Ledger Lookup
               </button>
               <button
                 onClick={() => {
@@ -297,17 +321,7 @@ export default function VouchersPage() {
                     : "bg-slate-100 text-slate-700 hover:bg-slate-200"
                 }`}
               >
-                3-Part Strip Printable Vouchers
-              </button>
-              <button
-                onClick={() => setActiveTab("receipts")}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                  activeTab === "receipts"
-                    ? "bg-emerald-600 text-white shadow-2xs"
-                    : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-                }`}
-              >
-                Official Receipts Ledger
+                4. 3-Part Strip Printable Vouchers
               </button>
             </div>
 
@@ -325,83 +339,86 @@ export default function VouchersPage() {
           </div>
 
           {/* Filters row */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-slate-100">
-            <div>
-              <label className="block text-[10px] font-semibold text-slate-500 uppercase mb-0.5">Billing Month</label>
-              <input
-                type="month"
-                value={billingMonth}
-                onChange={(e) => setBillingMonth(e.target.value)}
-                className="w-full text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 font-medium text-slate-800"
-              />
+          {activeTab !== "ledger-lookup" && (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-slate-100">
+              <div>
+                <label className="block text-[10px] font-semibold text-slate-500 uppercase mb-0.5">Billing Month</label>
+                <input
+                  type="month"
+                  value={billingMonth}
+                  onChange={(e) => setBillingMonth(e.target.value)}
+                  className="w-full text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 font-medium text-slate-800"
+                />
+              </div>
+
+              {activeTab !== "receipts" && (
+                <>
+                  <div>
+                    <label className="block text-[10px] font-semibold text-slate-500 uppercase mb-0.5">Filter Class</label>
+                    <select
+                      value={selectedClass}
+                      onChange={(e) => setSelectedClass(e.target.value)}
+                      className="w-full text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 font-medium text-slate-800"
+                    >
+                      <option value="all">All Classes</option>
+                      <option value="Nursery">Nursery</option>
+                      <option value="Prep">Prep</option>
+                      <option value="Class 1">Class 1</option>
+                      <option value="Class 2">Class 2</option>
+                      <option value="Class 3">Class 3</option>
+                      <option value="Class 4">Class 4</option>
+                      <option value="Class 5">Class 5</option>
+                      <option value="Class 6">Class 6</option>
+                      <option value="Class 7">Class 7</option>
+                      <option value="Class 8">Class 8</option>
+                      <option value="Class 9">Class 9</option>
+                      <option value="Class 10">Class 10</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] font-semibold text-slate-500 uppercase mb-0.5">Payment Status</label>
+                    <select
+                      value={selectedStatus}
+                      onChange={(e) => setSelectedStatus(e.target.value)}
+                      className="w-full text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 font-medium text-slate-800"
+                    >
+                      <option value="all">All Statuses</option>
+                      <option value="Unpaid">Unpaid</option>
+                      <option value="Partial">Partial</option>
+                      <option value="Paid">Paid</option>
+                      <option value="Exempt">Exempt (Orphanage)</option>
+                    </select>
+                  </div>
+                </>
+              )}
+
+              <div className={activeTab === "receipts" ? "col-span-3" : ""}>
+                <label className="block text-[10px] font-semibold text-slate-500 uppercase mb-0.5">
+                  {activeTab === "receipts" ? "Search Receipt # / GR # / Student / Staff" : "Search GR / Name / Voucher"}
+                </label>
+                <input
+                  type="text"
+                  placeholder="Search..."
+                  value={searchQuery}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setSearchQuery(val);
+                    if (activeTab === "receipts") {
+                      loadReceipts(1, val);
+                    } else {
+                      loadVouchers(1, val);
+                    }
+                  }}
+                  className="w-full text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-800"
+                />
+              </div>
             </div>
-
-            {activeTab !== "receipts" && (
-              <>
-                <div>
-                  <label className="block text-[10px] font-semibold text-slate-500 uppercase mb-0.5">Filter Class</label>
-                  <select
-                    value={selectedClass}
-                    onChange={(e) => setSelectedClass(e.target.value)}
-                    className="w-full text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 font-medium text-slate-800"
-                  >
-                    <option value="all">All Classes</option>
-                    <option value="Nursery">Nursery</option>
-                    <option value="Prep">Prep</option>
-                    <option value="Class 1">Class 1</option>
-                    <option value="Class 2">Class 2</option>
-                    <option value="Class 3">Class 3</option>
-                    <option value="Class 4">Class 4</option>
-                    <option value="Class 5">Class 5</option>
-                    <option value="Class 6">Class 6</option>
-                    <option value="Class 7">Class 7</option>
-                    <option value="Class 8">Class 8</option>
-                    <option value="Class 9">Class 9</option>
-                    <option value="Class 10">Class 10</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-[10px] font-semibold text-slate-500 uppercase mb-0.5">Payment Status</label>
-                  <select
-                    value={selectedStatus}
-                    onChange={(e) => setSelectedStatus(e.target.value)}
-                    className="w-full text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 font-medium text-slate-800"
-                  >
-                    <option value="all">All Statuses</option>
-                    <option value="Unpaid">Unpaid</option>
-                    <option value="Paid">Paid</option>
-                    <option value="Exempt">Exempt (Orphanage)</option>
-                  </select>
-                </div>
-              </>
-            )}
-
-            <div className={activeTab === "receipts" ? "col-span-3" : ""}>
-              <label className="block text-[10px] font-semibold text-slate-500 uppercase mb-0.5">
-                {activeTab === "receipts" ? "Search Receipt # / GR # / Student / Cashier" : "Search GR / Name / Voucher"}
-              </label>
-              <input
-                type="text"
-                placeholder="Search..."
-                value={searchQuery}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setSearchQuery(val);
-                  if (activeTab === "receipts") {
-                    loadReceipts(1, val);
-                  } else {
-                    loadVouchers(1, val);
-                  }
-                }}
-                className="w-full text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-800"
-              />
-            </div>
-          </div>
+          )}
         </div>
 
-        {/* Tab 1: Ledger Table */}
-        {activeTab === "ledger" && (
+        {/* Tab 1: Pending Dues & Vouchers Table */}
+        {activeTab === "pending" && (
           <VoucherTable
             vouchers={vouchers}
             total={totalCount}
@@ -418,15 +435,92 @@ export default function VouchersPage() {
             onDeleteVoucher={handleDeleteVoucher}
             onBatchDeleteVouchers={handleBatchDeleteVouchers}
             onViewReceipt={handleOpenReceiptSlip}
+            onViewLedger={(gr) => {
+              setLedgerModalGr(gr);
+              setIsLedgerModalOpen(true);
+            }}
           />
         )}
 
-        {/* Tab 2: 3-Part Strip Printable View */}
+        {/* Tab 2: Official Receipts Ledger */}
+        {activeTab === "receipts" && (
+          <ReceiptsTable
+            receipts={receipts}
+            total={receiptsTotal}
+            page={receiptsPage}
+            totalPages={receiptsTotalPages}
+            loading={receiptsLoading}
+            reversingId={reversingId}
+            onPageChange={(p) => loadReceipts(p, searchQuery)}
+            onPrintReceipt={handleOpenReceiptSlip}
+            onReversePayment={handleReversePayment}
+          />
+        )}
+
+        {/* Tab 3: Individual Student Fee Statement Lookup */}
+        {activeTab === "ledger-lookup" && (
+          <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">Individual Student Fee Statement Lookup</h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Enter any student&apos;s unique GR Number to view their complete official ledger, agreed monthly fee, all billed vouchers, payments made, and current balance due.
+                </p>
+              </div>
+              <span className="px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                Section 5 View 3
+              </span>
+            </div>
+
+            <div className="max-w-xl flex flex-col sm:flex-row items-center gap-3">
+              <input
+                type="text"
+                placeholder="Enter Student GR Number (e.g. 1045)..."
+                value={searchGrInput}
+                onChange={(e) => setSearchGrInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && searchGrInput.trim()) {
+                    setLedgerModalGr(searchGrInput.trim());
+                    setIsLedgerModalOpen(true);
+                  }
+                }}
+                className="w-full text-sm bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 font-medium text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+              />
+              <button
+                onClick={() => {
+                  if (!searchGrInput.trim()) {
+                    alert("Please enter a student GR Number to lookup their fee statement.");
+                    return;
+                  }
+                  setLedgerModalGr(searchGrInput.trim());
+                  setIsLedgerModalOpen(true);
+                }}
+                className="w-full sm:w-auto px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-sm shadow-emerald-600/20 flex items-center justify-center gap-2 cursor-pointer shrink-0"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                </svg>
+                View Statement
+              </button>
+            </div>
+
+            <div className="bg-slate-50/70 rounded-xl p-4 border border-slate-200/80 text-xs text-slate-600 space-y-2">
+              <div className="font-semibold text-slate-800">Quick Tips for Fee Statements:</div>
+              <ul className="list-disc list-inside space-y-1 text-slate-600">
+                <li>You can also click the <strong>Ledger</strong> icon next to any student in the <strong>Pending Dues & Vouchers</strong> table to instantly open their statement.</li>
+                <li>Statements display agreed monthly fee, all chronological vouchers generated, payments received with staff attribution, and live outstanding balances.</li>
+                <li>Statements can be printed directly with the <strong>Print Official Statement</strong> button inside the viewer.</li>
+              </ul>
+            </div>
+          </div>
+        )}
+
+        {/* Tab 4: 3-Part Strip Printable View */}
         {activeTab === "print-preview" && (
           <div className="space-y-6">
             <div className="flex items-center justify-between bg-emerald-50 p-3.5 rounded-xl border border-emerald-200 text-xs text-emerald-800 print:hidden">
               <span>
-                Standard 3-Part Strip Layout (Bank Copy, School Copy, Student Copy). Sorted class-wise and section-wise as per specification.
+                Standard 3-Part Strip Layout (Bank Copy, School Copy, Student Copy). Sorted class-wise as per specification.
               </span>
               <button
                 onClick={handlePrintAll}
@@ -446,21 +540,6 @@ export default function VouchersPage() {
               vouchers.map((v) => <Voucher3PartStrip key={v._id} voucher={v} />)
             )}
           </div>
-        )}
-
-        {/* Tab 3: Official Receipts Ledger */}
-        {activeTab === "receipts" && (
-          <ReceiptsTable
-            receipts={receipts}
-            total={receiptsTotal}
-            page={receiptsPage}
-            totalPages={receiptsTotalPages}
-            loading={receiptsLoading}
-            reversingId={reversingId}
-            onPageChange={(p) => loadReceipts(p, searchQuery)}
-            onPrintReceipt={handleOpenReceiptSlip}
-            onReversePayment={handleReversePayment}
-          />
         )}
 
       {/* Fee Collection & Digital Receipt Modal */}
@@ -491,6 +570,13 @@ export default function VouchersPage() {
           loadVouchers();
           loadStats();
         }}
+      />
+
+      {/* Student Individual Fee Statement Modal */}
+      <StudentLedgerModal
+        isOpen={isLedgerModalOpen}
+        onClose={() => setIsLedgerModalOpen(false)}
+        grNumber={ledgerModalGr}
       />
     </main>
   );

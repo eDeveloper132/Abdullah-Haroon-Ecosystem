@@ -30,4 +30,14 @@ export declare const updateStudent: (req: Request, res: Response) => Promise<voi
  * Bulk delete student records
  */
 export declare const batchDeleteStudentsHandler: (req: Request, res: Response) => Promise<void>;
+/**
+ * PATCH /api/data/students/:id/status
+ * Toggle student lifecycle status (Rule 7: Active vs. Left)
+ */
+export declare const toggleStudentStatusHandler: (req: Request, res: Response) => Promise<void>;
+/**
+ * GET /api/data/students/:id/ledger
+ * Individual Student Fee Ledger (Section 5 View 3)
+ */
+export declare const getStudentLedgerHandler: (req: Request, res: Response) => Promise<void>;
 //# sourceMappingURL=data.controller.d.ts.map

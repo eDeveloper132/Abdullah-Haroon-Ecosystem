@@ -19,8 +19,7 @@ export const CreateSingleVoucherModal: React.FC<CreateSingleVoucherModalProps> =
   const [grNumber, setGrNumber] = useState("");
   const [billingMonth, setBillingMonth] = useState(defaultMonth);
   const [dueDate, setDueDate] = useState("");
-  const [baseFee, setBaseFee] = useState<number | undefined>(undefined);
-  const [lateFee, setLateFee] = useState<number | undefined>(undefined);
+  const [monthlyFee, setMonthlyFee] = useState<number | undefined>(undefined);
   const [notes, setNotes] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -41,8 +40,7 @@ export const CreateSingleVoucherModal: React.FC<CreateSingleVoucherModalProps> =
       gr_number: grNumber.trim(),
       billing_month: billingMonth,
       due_date: dueDate || undefined,
-      base_fee: baseFee,
-      late_fee_amount: lateFee,
+      base_fee: monthlyFee,
       notes: notes.trim() || undefined,
       userId: "ADMIN",
     });
@@ -114,32 +112,21 @@ export const CreateSingleVoucherModal: React.FC<CreateSingleVoucherModalProps> =
               />
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Base Fee Override (PKR)</label>
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold text-slate-600 mb-1">Monthly Fee Override (PKR)</label>
               <input
                 type="number"
                 min="0"
-                placeholder="Leave blank for class rate"
-                value={baseFee ?? ""}
+                placeholder="Leave blank to use student's agreed monthly fee"
+                value={monthlyFee ?? ""}
                 onChange={(e) =>
-                  setBaseFee(e.target.value ? Number(e.target.value) : undefined)
+                  setMonthlyFee(e.target.value ? Number(e.target.value) : undefined)
                 }
                 className="w-full text-xs px-3 py-2 border border-slate-300 rounded-lg text-slate-800"
               />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Late Fee Penalty (PKR)</label>
-              <input
-                type="number"
-                min="0"
-                placeholder="Leave blank for class rate"
-                value={lateFee ?? ""}
-                onChange={(e) =>
-                  setLateFee(e.target.value ? Number(e.target.value) : undefined)
-                }
-                className="w-full text-xs px-3 py-2 border border-slate-300 rounded-lg text-slate-800"
-              />
+              <span className="text-[10px] text-slate-400 mt-0.5 block">
+                Zero late fee policy strictly enforced: arrears automatically roll over from previous unpaid vouchers.
+              </span>
             </div>
           </div>
 

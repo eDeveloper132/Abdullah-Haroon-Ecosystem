@@ -14,10 +14,11 @@ export const ManualStudentForm: React.FC<ManualStudentFormProps> = ({ onSuccess 
     student_name: "",
     father_name: "",
     class_name: "Class 1",
-    section: "A",
+    section: "",
     student_type: "Regular",
+    monthly_fee: 1400,
     fee_exempt: false,
-    status: "active",
+    status: "Active",
     admission_date: new Date().toISOString().split("T")[0],
   });
 
@@ -31,11 +32,12 @@ export const ManualStudentForm: React.FC<ManualStudentFormProps> = ({ onSuccess 
       setFormData((prev) => ({ ...prev, [name]: checked }));
     } else {
       setFormData((prev) => {
-        const updated = { ...prev, [name]: value };
-        // Orphanage rule: fee_exempt must be true if Orphanage
+        const updated = { ...prev, [name]: name === "monthly_fee" ? Number(value) || 0 : value };
+        // Orphanage rule: fee_exempt must be true if Orphanage, monthly_fee must be 0
         if (name === "student_type") {
           if (value === "Orphanage") {
             updated.fee_exempt = true;
+            updated.monthly_fee = 0;
           }
         }
         return updated;
@@ -53,9 +55,12 @@ export const ManualStudentForm: React.FC<ManualStudentFormProps> = ({ onSuccess 
     setLoading(true);
     setResultMsg(null);
 
+    const isOrphanage = formData.student_type === "Orphanage";
     const payload = {
       ...formData,
-      fee_exempt: formData.student_type === "Orphanage" ? true : Boolean(formData.fee_exempt),
+      monthly_fee: isOrphanage ? 0 : Number(formData.monthly_fee) || 0,
+      fee_exempt: isOrphanage ? true : Boolean(formData.fee_exempt),
+      status: formData.status || "Active",
     };
 
     const res = await uploadStudentApi(payload);
@@ -78,10 +83,11 @@ export const ManualStudentForm: React.FC<ManualStudentFormProps> = ({ onSuccess 
           student_name: "",
           father_name: "",
           class_name: formData.class_name,
-          section: formData.section,
+          section: "",
           student_type: "Regular",
+          monthly_fee: 1400,
           fee_exempt: false,
-          status: "active",
+          status: "Active",
           admission_date: new Date().toISOString().split("T")[0],
         });
         if (onSuccess) onSuccess();
@@ -208,14 +214,20 @@ export const ManualStudentForm: React.FC<ManualStudentFormProps> = ({ onSuccess 
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Section</label>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Agreed Monthly Fee (PKR) <span className="text-rose-500">*</span>
+            </label>
             <input
-              type="text"
-              name="section"
-              placeholder="e.g. A"
-              value={formData.section}
+              type="number"
+              name="monthly_fee"
+              min="0"
+              step="50"
+              disabled={formData.student_type === "Orphanage"}
+              placeholder="e.g. 1400"
+              value={formData.student_type === "Orphanage" ? 0 : formData.monthly_fee}
               onChange={handleChange}
-              className="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+              className="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 disabled:opacity-50"
+              required
             />
           </div>
 
@@ -228,7 +240,7 @@ export const ManualStudentForm: React.FC<ManualStudentFormProps> = ({ onSuccess 
               className="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
             >
               <option value="Regular">Regular Student</option>
-              <option value="Orphanage">Orphanage Student (100% Exempt)</option>
+              <option value="Orphanage">Orphanage Student (100% Exempt - Fee 0)</option>
             </select>
           </div>
 
@@ -267,15 +279,15 @@ export const ManualStudentForm: React.FC<ManualStudentFormProps> = ({ onSuccess 
             </label>
 
             <label className="inline-flex items-center gap-2">
-              <span className="text-xs font-medium text-slate-600">Status:</span>
+              <span className="text-xs font-medium text-slate-600">Lifecycle Status:</span>
               <select
                 name="status"
                 value={formData.status}
                 onChange={handleChange}
                 className="text-xs bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 font-semibold text-slate-800"
               >
-                <option value="active">Active</option>
-                <option value="inactive">Inactive</option>
+                <option value="Active">Active Student</option>
+                <option value="Left">Left / Archived</option>
               </select>
             </label>
           </div>

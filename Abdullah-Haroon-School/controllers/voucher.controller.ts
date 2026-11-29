@@ -86,7 +86,17 @@ export const listVouchersHandler = async (req: Request, res: Response): Promise<
 export const collectFeeHandler = async (req: Request, res: Response): Promise<void> => {
   try {
     await connectDB();
-    const { voucher_no, gr_number, operatorId, postingDate, billingMonth } = req.body || {};
+    const {
+      voucher_no,
+      gr_number,
+      operatorId,
+      operatorName,
+      payment_amount,
+      payment_method,
+      notes,
+      postingDate,
+      billingMonth,
+    } = req.body || {};
     const target = voucher_no || gr_number;
 
     if (!target) {
@@ -99,6 +109,10 @@ export const collectFeeHandler = async (req: Request, res: Response): Promise<vo
 
     const result = await collectFee(String(target), {
       operatorId,
+      operatorName,
+      payment_amount: payment_amount !== undefined ? Number(payment_amount) : undefined,
+      payment_method,
+      notes,
       postingDate: postingDate ? new Date(postingDate) : new Date(),
       billingMonth,
     });

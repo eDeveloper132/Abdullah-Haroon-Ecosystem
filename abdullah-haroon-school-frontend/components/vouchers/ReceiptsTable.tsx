@@ -41,15 +41,15 @@ export const ReceiptsTable: React.FC<ReceiptsTableProps> = ({
       "Voucher Number": r.voucher_no,
       "GR Number": r.gr_number,
       "Student Name": r.student_name,
+      "Father Name": r.father_name,
       Class: r.class_name,
-      Section: r.section || "A",
       "Billing Month": r.billing_month,
-      "Base Fee (PKR)": r.base_fee,
-      "Arrears Paid (PKR)": r.arrears_amount,
-      "Late Fee Surcharge (PKR)": r.late_fee_applied || 0,
-      "Total Amount Paid (PKR)": r.total_payable_before_due + (r.late_fee_applied || 0),
-      "Paid Date": r.paid_date ? new Date(r.paid_date).toISOString().split("T")[0] : "",
-      "Collector / Cashier": r.collected_by || "OFFICIAL CASHIER",
+      "Monthly Fee (PKR)": r.monthly_fee ?? r.base_fee,
+      "Amount Paid (PKR)": r.amount_paid ?? r.total_payable_before_due,
+      "Balance Remaining (PKR)": r.balance_remaining ?? 0,
+      "Payment Date": r.payment_date || (r.paid_date ? new Date(r.paid_date).toISOString().split("T")[0] : ""),
+      "Payment Time": r.payment_time || "",
+      "Recorded By Staff": r.recorded_by_name ? `${r.recorded_by_name} (${r.recorded_by_user_id || "Staff"})` : (r.collected_by || "OFFICIAL CASHIER"),
     }));
 
     const worksheet = XLSX.utils.json_to_sheet(exportData);
@@ -89,26 +89,27 @@ export const ReceiptsTable: React.FC<ReceiptsTableProps> = ({
           )
         }
       >
-        <table className="w-full text-left text-xs text-slate-700 min-w-[850px]">
+        <table className="w-full text-left text-xs text-slate-700 min-w-[950px]">
             <thead className="bg-slate-50 text-[11px] font-bold text-slate-500 uppercase tracking-wider border-b border-slate-200">
               <tr>
-                <th className="py-3 px-3">Receipt No</th>
-                <th className="py-3 px-3">Paid Date</th>
-                <th className="py-3 px-3">GR No</th>
+                <th className="py-3 px-3">Receipt #</th>
+                <th className="py-3 px-3">Date & Time</th>
+                <th className="py-3 px-3">Voucher #</th>
+                <th className="py-3 px-3">GR #</th>
                 <th className="py-3 px-4">Student & Father</th>
                 <th className="py-3 px-3">Class</th>
                 <th className="py-3 px-3">Month</th>
-                <th className="py-3 px-3">Base Fee</th>
-                <th className="py-3 px-3">Late Fee</th>
-                <th className="py-3 px-3">Total Paid</th>
-                <th className="py-3 px-3">Cashier</th>
+                <th className="py-3 px-3">Monthly Fee</th>
+                <th className="py-3 px-3">Amount Received</th>
+                <th className="py-3 px-3">Balance Due</th>
+                <th className="py-3 px-3">Staff Attribution</th>
                 <th className="py-3 px-3 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan={11} className="py-12 text-center text-slate-400">
+                  <td colSpan={12} className="py-12 text-center text-slate-400">
                     <div className="inline-flex items-center gap-2">
                       <span className="w-4 h-4 rounded-full border-2 border-emerald-500 border-t-transparent animate-spin" />
                       Loading official receipts ledger...
@@ -117,40 +118,54 @@ export const ReceiptsTable: React.FC<ReceiptsTableProps> = ({
                 </tr>
               ) : receipts.length === 0 ? (
                 <tr>
-                  <td colSpan={11} className="py-12 text-center text-slate-400">
+                  <td colSpan={12} className="py-12 text-center text-slate-400">
                     No paid fee receipts recorded yet.
                   </td>
                 </tr>
               ) : (
                 receipts.map((r) => {
-                  const totalPaid = r.total_payable_before_due + (r.late_fee_applied || 0);
+                  const monthlyFee = r.monthly_fee ?? r.base_fee ?? 0;
+                  const amtPaid = r.amount_paid ?? (r.total_payable_before_due || monthlyFee);
+                  const balRemaining = r.balance_remaining ?? 0;
                   const isReversing = reversingId === r._id;
+                  const dateStr = r.payment_date || (r.paid_date ? new Date(r.paid_date).toISOString().split("T")[0] : "—");
+                  const timeStr = r.payment_time || (r.paid_date ? new Date(r.paid_date).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "");
+
                   return (
                     <tr key={r._id} className="hover:bg-slate-50/80 transition-colors">
                       <td className="py-2.5 px-3 font-mono font-black text-emerald-800">
                         {r.receipt_no}
                       </td>
                       <td className="py-2.5 px-3 font-mono text-[11px] text-slate-600">
-                        {r.paid_date ? new Date(r.paid_date).toLocaleDateString() : "—"}
+                        <div>{dateStr}</div>
+                        {timeStr && <div className="text-[10px] text-slate-400">{timeStr}</div>}
                       </td>
+                      <td className="py-2.5 px-3 font-mono text-slate-700 font-semibold">{r.voucher_no}</td>
                       <td className="py-2.5 px-3 font-mono font-semibold text-slate-800">{r.gr_number}</td>
                       <td className="py-2.5 px-4 font-semibold text-slate-900">
                         <div>{r.student_name}</div>
                         <div className="text-[10px] text-slate-400 font-normal">s/o {r.father_name}</div>
                       </td>
                       <td className="py-2.5 px-3 font-medium text-emerald-800">
-                        {r.class_name} - {r.section || "A"}
+                        {r.class_name}
                       </td>
                       <td className="py-2.5 px-3 font-mono text-slate-600">{r.billing_month}</td>
-                      <td className="py-2.5 px-3 font-mono">{formatCurrency(r.base_fee)}</td>
-                      <td className="py-2.5 px-3 font-mono text-rose-600">
-                        {r.late_fee_applied ? formatCurrency(r.late_fee_applied) : "0"}
-                      </td>
+                      <td className="py-2.5 px-3 font-mono">{formatCurrency(monthlyFee)}</td>
                       <td className="py-2.5 px-3 font-mono font-black text-emerald-700">
-                        {formatCurrency(totalPaid)}
+                        {formatCurrency(amtPaid)}
                       </td>
-                      <td className="py-2.5 px-3 font-mono text-[11px] text-slate-500">
-                        {r.collected_by || "OFFICIAL"}
+                      <td className="py-2.5 px-3 font-mono font-semibold text-rose-700">
+                        {balRemaining > 0 ? formatCurrency(balRemaining) : "Rs. 0"}
+                      </td>
+                      <td className="py-2.5 px-3 text-[11px] text-slate-700">
+                        {r.recorded_by_name ? (
+                          <div className="font-medium text-slate-800">
+                            {r.recorded_by_name}
+                            <span className="text-[10px] text-slate-400 font-mono ml-1">({r.recorded_by_user_id || "Staff"})</span>
+                          </div>
+                        ) : (
+                          <span className="font-mono text-slate-500">{r.collected_by || "OFFICIAL"}</span>
+                        )}
                       </td>
                       <td className="py-2.5 px-3 text-right">
                         <div className="inline-flex items-center gap-1.5">

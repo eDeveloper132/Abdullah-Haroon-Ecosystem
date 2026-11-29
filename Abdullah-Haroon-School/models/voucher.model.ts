@@ -14,19 +14,30 @@ export interface IFeeVoucher extends Document {
   student_name: string;
   father_name: string;
   class_name: string;
-  section: string;
+  section?: string;
   student_type: "Regular" | "Orphanage" | string;
-  billing_month: string;       // e.g. "2024-10"
-  issue_date: Date;
-  due_date: Date;
-  due_day_of_month: number;
-  base_fee: number;            // 0 for Orphanage / Exempt
-  arrears_amount: number;      // Unpaid balance carried forward
-  late_fee_amount: number;     // Standard class penalty
-  late_fee_applied: number;    // Applied if paid after due date
-  total_payable_before_due: number;
-  total_payable_after_due: number;
-  payment_status: "Unpaid" | "Paid" | "Exempt";
+  billing_month: string;       // e.g. "2024-10" or "Oct 2024"
+  issue_date?: Date;
+  due_date?: Date;
+  due_day_of_month?: number;
+  monthly_fee: number;         // Individual agreed student monthly fee
+  previous_arrears: number;    // Unpaid balance carried forward
+  total_payable: number;       // monthly_fee + previous_arrears (no late fee)
+  amount_paid: number;         // Paid to date (supports partial payment)
+  balance_remaining: number;   // total_payable - amount_paid
+  payment_status: "Unpaid" | "Partial" | "Paid" | "Exempt";
+  payment_date?: Date | null;
+  payment_time?: string | null;// Exact server timestamp (HH:mm:ss)
+  recorded_by_name?: string | null; // e.g. "Miss Hina"
+  recorded_by_user_id?: string | null; // e.g. "USR-102"
+  
+  // Legacy fields preserved for backward compatibility with existing records:
+  base_fee?: number;
+  arrears_amount?: number;
+  late_fee_amount?: number;
+  late_fee_applied?: number;
+  total_payable_before_due?: number;
+  total_payable_after_due?: number;
   paid_date?: Date | null;
   collected_by?: string;
   notes?: string;
@@ -111,9 +122,33 @@ const FeeVoucherSchema: Schema<IFeeVoucher> = new Schema(
       type: Number,
       default: 10,
     },
+    monthly_fee: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    previous_arrears: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    total_payable: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    amount_paid: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    balance_remaining: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
     base_fee: {
       type: Number,
-      required: true,
       default: 0,
       min: 0,
     },
@@ -134,21 +169,38 @@ const FeeVoucherSchema: Schema<IFeeVoucher> = new Schema(
     },
     total_payable_before_due: {
       type: Number,
-      required: true,
       default: 0,
       min: 0,
     },
     total_payable_after_due: {
       type: Number,
-      required: true,
       default: 0,
       min: 0,
     },
     payment_status: {
       type: String,
-      enum: ["Unpaid", "Paid", "Exempt"],
+      enum: ["Unpaid", "Partial", "Paid", "Exempt"],
       default: "Unpaid",
       index: true,
+    },
+    payment_date: {
+      type: Date,
+      default: null,
+    },
+    payment_time: {
+      type: String,
+      default: null,
+      trim: true,
+    },
+    recorded_by_name: {
+      type: String,
+      default: null,
+      trim: true,
+    },
+    recorded_by_user_id: {
+      type: String,
+      default: null,
+      trim: true,
     },
     paid_date: {
       type: Date,
@@ -169,6 +221,31 @@ const FeeVoucherSchema: Schema<IFeeVoucher> = new Schema(
     timestamps: true,
   }
 );
+
+// Harmonize legacy & new specification fields seamlessly
+FeeVoucherSchema.pre("save", function () {
+  if (!this.monthly_fee && this.base_fee) {
+    this.monthly_fee = this.base_fee;
+  }
+  if (!this.base_fee && this.monthly_fee) {
+    this.base_fee = this.monthly_fee;
+  }
+  if (!this.previous_arrears && this.arrears_amount) {
+    this.previous_arrears = this.arrears_amount;
+  }
+  if (!this.total_payable) {
+    this.total_payable = (this.monthly_fee || 0) + (this.previous_arrears || 0);
+  }
+  if (!this.total_payable_before_due) {
+    this.total_payable_before_due = this.total_payable;
+  }
+  if (!this.total_payable_after_due) {
+    this.total_payable_after_due = this.total_payable;
+  }
+  if (this.balance_remaining === undefined || this.balance_remaining === null) {
+    this.balance_remaining = Math.max(0, this.total_payable - (this.amount_paid || 0));
+  }
+});
 
 // Compound index to guarantee only one voucher per student per billing month
 FeeVoucherSchema.index({ gr_number: 1, billing_month: 1 }, { unique: true });

@@ -92,9 +92,9 @@ const VoucherSingleCopy: React.FC<{
             </span>
           </div>
           <div className="flex justify-between items-center">
-            <span className="text-slate-500 print:text-black">Class & Section:</span>
+            <span className="text-slate-500 print:text-black">Class:</span>
             <span className="font-bold text-emerald-800 print:text-black">
-              {voucher.class_name} - {voucher.section || "A"}
+              {voucher.class_name}
             </span>
           </div>
           <div className="flex justify-between items-center pt-0.5">
@@ -111,41 +111,45 @@ const VoucherSingleCopy: React.FC<{
           </div>
         </div>
 
-        {/* Itemized Financial Breakdown (No Discount Fields as mandated) */}
+        {/* Itemized Financial Breakdown (No late fees, zero penalty) */}
         <div className="py-2 space-y-1 text-[10.5px]">
           <div className="flex justify-between">
             <span className="text-slate-600 print:text-black">Monthly Tuition Fee:</span>
             <span className="font-mono font-semibold">
-              {isOrphanage ? "Rs. 0 (Exempt)" : formatCurrency(voucher.base_fee)}
+              {isOrphanage ? "Rs. 0 (Exempt)" : formatCurrency(voucher.monthly_fee ?? voucher.base_fee)}
             </span>
           </div>
           <div className="flex justify-between">
             <span className="text-slate-600 print:text-black">Previous Outstanding Arrears:</span>
             <span className="font-mono font-semibold text-rose-600 print:text-black">
-              {isOrphanage ? "Rs. 0" : formatCurrency(voucher.arrears_amount)}
+              {isOrphanage ? "Rs. 0" : formatCurrency(voucher.previous_arrears ?? voucher.arrears_amount ?? 0)}
             </span>
           </div>
 
           <div className="flex justify-between pt-1 border-t border-slate-200 print:border-black font-bold">
-            <span className="text-slate-900 print:text-black">Payable Within Due Date:</span>
-            <span className="font-mono text-emerald-700 print:text-black">
-              {isOrphanage ? "Rs. 0" : formatCurrency(voucher.total_payable_before_due)}
+            <span className="text-slate-900 print:text-black">Total Net Payable:</span>
+            <span className="font-mono text-emerald-700 print:text-black font-bold text-xs">
+              {isOrphanage ? "Rs. 0" : formatCurrency(voucher.total_payable ?? voucher.total_payable_before_due)}
             </span>
           </div>
 
-          <div className="flex justify-between text-slate-600 print:text-black text-[9.5px]">
-            <span>Late Fee Surcharge:</span>
-            <span className="font-mono text-amber-700 print:text-black">
-              {isOrphanage ? "Rs. 0" : formatCurrency(voucher.late_fee_amount)}
-            </span>
-          </div>
+          {(voucher.amount_paid !== undefined && voucher.amount_paid > 0) && (
+            <div className="flex justify-between text-slate-700 print:text-black pt-0.5 font-semibold text-[10px]">
+              <span>Amount Paid:</span>
+              <span className="font-mono text-emerald-700 print:text-black">
+                {formatCurrency(voucher.amount_paid)}
+              </span>
+            </div>
+          )}
 
-          <div className="flex justify-between font-bold text-slate-900 print:text-black text-[10.5px]">
-            <span>Payable After Due Date:</span>
-            <span className="font-mono text-rose-700 print:text-black">
-              {isOrphanage ? "Rs. 0" : formatCurrency(voucher.total_payable_after_due)}
-            </span>
-          </div>
+          {(voucher.balance_remaining !== undefined && voucher.balance_remaining > 0) && (
+            <div className="flex justify-between text-rose-700 print:text-black pt-0.5 font-bold text-[10px]">
+              <span>Balance Remaining:</span>
+              <span className="font-mono">
+                {formatCurrency(voucher.balance_remaining)}
+              </span>
+            </div>
+          )}
         </div>
       </div>
 
@@ -157,9 +161,11 @@ const VoucherSingleCopy: React.FC<{
             className={`font-bold px-2 py-0.5 rounded text-[9px] uppercase ${
               voucher.payment_status === "Paid"
                 ? "bg-emerald-100 text-emerald-800"
+                : voucher.payment_status === "Partial"
+                ? "bg-amber-100 text-amber-800"
                 : voucher.payment_status === "Exempt"
-                ? "bg-teal-100 text-teal-800"
-                : "bg-amber-100 text-amber-800"
+                ? "bg-purple-100 text-purple-800"
+                : "bg-rose-100 text-rose-800"
             }`}
           >
             {voucher.payment_status}
@@ -184,9 +190,9 @@ const VoucherSingleCopy: React.FC<{
           </div>
         </div>
 
-        {/* Policy Statement Note (Word-for-word from specification) */}
+        {/* Policy Statement Note */}
         <p className="text-[8px] text-slate-400 print:text-slate-600 leading-tight italic pt-1 border-t border-slate-100 print:border-slate-300">
-          &quot;Fees must be deposited on or before the due date. A late fee surcharge will automatically apply to late payments. Fees once paid are non-refundable.&quot;
+          &quot;Fees must be deposited on or before the due date. Unpaid balances will carry forward as arrears. Fees once paid are non-refundable.&quot;
         </p>
       </div>
     </div>

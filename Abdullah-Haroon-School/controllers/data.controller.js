@@ -1,5 +1,5 @@
 import { connectDB } from "../db/mongoose.js";
-import { sanitizeStudent, validateStudent, saveStudentOrSkip, processBatchStudents, fetchStudentsList, computeStudentStats, deleteStudentById, updateStudentById, batchDeleteStudents, } from "../services/student.service.js";
+import { sanitizeStudent, validateStudent, saveStudentOrSkip, processBatchStudents, fetchStudentsList, computeStudentStats, deleteStudentById, updateStudentById, batchDeleteStudents, toggleStudentStatus, getStudentFeeLedger, } from "../services/student.service.js";
 /**
  * POST /api/data/upload
  * Saves a student record (or an array of students) to MongoDB.
@@ -66,7 +66,10 @@ export const getStudents = async (req, res) => {
         const page = Math.max(1, parseInt(String(req.query.page || "1"), 10));
         const limit = Math.min(100, Math.max(1, parseInt(String(req.query.limit || "20"), 10)));
         const q = req.query.q ? String(req.query.q).trim() : undefined;
-        const result = await fetchStudentsList(page, limit, q);
+        const status = req.query.status ? String(req.query.status).trim() : undefined;
+        const class_name = req.query.class_name ? String(req.query.class_name).trim() : undefined;
+        const student_type = req.query.student_type ? String(req.query.student_type).trim() : undefined;
+        const result = await fetchStudentsList(page, limit, q, status, class_name, student_type);
         res.status(200).json({
             success: true,
             ...result,
@@ -187,6 +190,77 @@ export const batchDeleteStudentsHandler = async (req, res) => {
         res.status(500).json({
             success: false,
             message: error.message || "Failed to execute batch deletion of students.",
+        });
+    }
+};
+/**
+ * PATCH /api/data/students/:id/status
+ * Toggle student lifecycle status (Rule 7: Active vs. Left)
+ */
+export const toggleStudentStatusHandler = async (req, res) => {
+    try {
+        await connectDB();
+        const rawId = req.params.id;
+        const id = Array.isArray(rawId) ? rawId[0] : rawId;
+        const { status } = req.body || {};
+        if (!id) {
+            res.status(400).json({
+                success: false,
+                message: "Student ID or GR Number parameter is required.",
+            });
+            return;
+        }
+        if (!status || !["active", "left"].includes(String(status).toLowerCase())) {
+            res.status(400).json({
+                success: false,
+                message: 'Status must be either "Active" or "Left".',
+            });
+            return;
+        }
+        const targetStatus = String(status).toLowerCase() === "left" ? "Left" : "Active";
+        const result = await toggleStudentStatus(id, targetStatus);
+        if (!result.success) {
+            res.status(404).json(result);
+            return;
+        }
+        res.status(200).json(result);
+    }
+    catch (error) {
+        console.error("Error in toggleStudentStatusHandler:", error);
+        res.status(500).json({
+            success: false,
+            message: error.message || "Failed to toggle student status.",
+        });
+    }
+};
+/**
+ * GET /api/data/students/:id/ledger
+ * Individual Student Fee Ledger (Section 5 View 3)
+ */
+export const getStudentLedgerHandler = async (req, res) => {
+    try {
+        await connectDB();
+        const rawId = req.params.id;
+        const id = Array.isArray(rawId) ? rawId[0] : rawId;
+        if (!id) {
+            res.status(400).json({
+                success: false,
+                message: "Student ID or GR Number parameter is required.",
+            });
+            return;
+        }
+        const result = await getStudentFeeLedger(id);
+        if (!result.success) {
+            res.status(404).json(result);
+            return;
+        }
+        res.status(200).json(result);
+    }
+    catch (error) {
+        console.error("Error in getStudentLedgerHandler:", error);
+        res.status(500).json({
+            success: false,
+            message: error.message || "Failed to retrieve student fee ledger.",
         });
     }
 };

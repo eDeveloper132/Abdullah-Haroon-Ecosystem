@@ -4,11 +4,13 @@ export interface IStudent extends Document {
     student_name: string;
     father_name: string;
     class_name: string;
-    section: string;
-    student_type: string;
+    section?: string;
+    student_type: "Regular" | "Orphanage" | string;
+    monthly_fee: number;
     fee_exempt: boolean;
-    status: string;
+    status: "Active" | "Left" | string;
     admission_date?: Date | null;
+    left_date?: Date | null;
     createdAt: Date;
     updatedAt: Date;
 }

@@ -8,10 +8,12 @@ import {
   getStudentStatsApi,
   deleteStudentApi,
   batchDeleteStudentsApi,
+  toggleStudentStatusApi,
 } from "../../services/api/studentApi";
 import { PageHeader } from "../../components/common/PageHeader";
 import { StudentDatabaseView } from "../../components/student-upload/StudentDatabaseView";
 import { EditStudentModal } from "../../components/students/EditStudentModal";
+import { StudentLedgerModal } from "../../components/students/StudentLedgerModal";
 
 export default function StudentsRecordsPage() {
   const [students, setStudents] = useState<StudentRecord[]>([]);
@@ -21,15 +23,20 @@ export default function StudentsRecordsPage() {
   const [loading, setLoading] = useState<boolean>(true);
   const [stats, setStats] = useState<StudentStatsData | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<"active" | "left">("active");
 
   // Edit modal state
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [selectedStudentToEdit, setSelectedStudentToEdit] = useState<StudentRecord | null>(null);
 
+  // Ledger modal state
+  const [isLedgerOpen, setIsLedgerOpen] = useState(false);
+  const [selectedLedgerGr, setSelectedLedgerGr] = useState<string | null>(null);
+
   useEffect(() => {
-    fetchStudents(1, search);
+    fetchStudents(1, search, activeTab);
     fetchStats();
-  }, []);
+  }, [activeTab]);
 
   const fetchStats = async () => {
     const res = await getStudentStatsApi();
@@ -38,9 +45,13 @@ export default function StudentsRecordsPage() {
     }
   };
 
-  const fetchStudents = async (targetPage: number = 1, q: string = search) => {
+  const fetchStudents = async (
+    targetPage: number = 1,
+    q: string = search,
+    tab: "active" | "left" = activeTab
+  ) => {
     setLoading(true);
-    const res = await getStudentsApi({ page: targetPage, limit: 20, q });
+    const res = await getStudentsApi({ page: targetPage, limit: 20, q, status: tab });
     if (res.success) {
       setStudents(res.data);
       setTotal(res.total ?? 0);
@@ -50,7 +61,7 @@ export default function StudentsRecordsPage() {
   };
 
   const handleDeleteStudent = async (id: string, name: string, gr: string) => {
-    const confirmed = confirm(`Are you sure you want to delete student "${name}" (GR #${gr})?`);
+    const confirmed = confirm(`Are you sure you want to permanently delete student "${name}" (GR #${gr})?`);
     if (!confirmed) return;
 
     setDeletingId(id);
@@ -58,7 +69,7 @@ export default function StudentsRecordsPage() {
     setDeletingId(null);
 
     if (res.success) {
-      fetchStudents(page, search);
+      fetchStudents(page, search, activeTab);
       fetchStats();
     } else {
       alert("Error: " + res.message);
@@ -68,7 +79,7 @@ export default function StudentsRecordsPage() {
   const handleBatchDeleteStudents = async (ids: string[]) => {
     const res = await batchDeleteStudentsApi(ids);
     if (res.success) {
-      fetchStudents(1, search);
+      fetchStudents(1, search, activeTab);
       fetchStats();
     } else {
       alert("Error: " + res.message);
@@ -80,12 +91,31 @@ export default function StudentsRecordsPage() {
     setIsEditModalOpen(true);
   };
 
+  const handleToggleStatus = async (student: StudentRecord, target: "Active" | "Left") => {
+    const actionWord = target === "Left" ? "mark as Left / Inactive" : "reactivate to Active status";
+    const confirmed = confirm(`Are you sure you want to ${actionWord} student "${student.student_name}" (GR #${student.gr_number})? All historical fee vouchers and records remain preserved.`);
+    if (!confirmed) return;
+
+    const res = await toggleStudentStatusApi(student._id || student.gr_number, target);
+    if (res.success) {
+      fetchStudents(page, search, activeTab);
+      fetchStats();
+    } else {
+      alert("Error: " + res.message);
+    }
+  };
+
+  const handleViewLedger = (grNumber: string) => {
+    setSelectedLedgerGr(grNumber);
+    setIsLedgerOpen(true);
+  };
+
   return (
     <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
       {/* Top Header & Breadcrumb */}
       <PageHeader
-        title="Student Admissions Ledger"
-        subtitle="View, search, edit, batch delete and export registered school students stored in MongoDB."
+        title="Student Master & Admissions Ledger"
+        subtitle="Manage official student registrations, individual locked monthly fees, lifecycle states (Active vs. Left), and financial ledgers."
         breadcrumbs={[
           { label: "Dashboard", href: "/" },
           { label: "Students", href: "/students" },
@@ -114,18 +144,25 @@ export default function StudentsRecordsPage() {
         search={search}
         stats={stats}
         deletingId={deletingId}
+        activeTab={activeTab}
+        onTabChange={(tab) => {
+          setActiveTab(tab);
+          setPage(1);
+        }}
         onSearchChange={(q) => {
           setSearch(q);
-          fetchStudents(1, q);
+          fetchStudents(1, q, activeTab);
         }}
-        onPageChange={(p) => fetchStudents(p, search)}
+        onPageChange={(p) => fetchStudents(p, search, activeTab)}
         onRefresh={() => {
-          fetchStudents(page, search);
+          fetchStudents(page, search, activeTab);
           fetchStats();
         }}
         onDeleteStudent={handleDeleteStudent}
         onBatchDeleteStudents={handleBatchDeleteStudents}
         onEditStudent={handleOpenEdit}
+        onToggleStatus={handleToggleStatus}
+        onViewLedger={handleViewLedger}
       />
 
       {/* Edit Student Modal */}
@@ -134,9 +171,16 @@ export default function StudentsRecordsPage() {
         onClose={() => setIsEditModalOpen(false)}
         student={selectedStudentToEdit}
         onSuccess={() => {
-          fetchStudents(page, search);
+          fetchStudents(page, search, activeTab);
           fetchStats();
         }}
+      />
+
+      {/* Student Fee Ledger Modal (Section 5 View 3) */}
+      <StudentLedgerModal
+        isOpen={isLedgerOpen}
+        onClose={() => setIsLedgerOpen(false)}
+        grNumber={selectedLedgerGr}
       />
     </main>
   );

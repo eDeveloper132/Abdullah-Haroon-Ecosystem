@@ -42,18 +42,24 @@ export const uploadStudentApi = async (payload: StudentPayload): Promise<UploadA
 };
 
 /**
- * Fetch students list from backend
+ * Fetch students list from backend with filters & pagination
  */
 export const getStudentsApi = async (params: {
   page?: number;
   limit?: number;
   q?: string;
+  status?: string;
+  class_name?: string;
+  student_type?: string;
 } = {}): Promise<GetStudentsResponse> => {
   const baseUrl = getBaseUrl();
   const searchParams = new URLSearchParams();
   if (params.page) searchParams.set("page", String(params.page));
   if (params.limit) searchParams.set("limit", String(params.limit));
   if (params.q) searchParams.set("q", params.q);
+  if (params.status) searchParams.set("status", params.status);
+  if (params.class_name) searchParams.set("class_name", params.class_name);
+  if (params.student_type) searchParams.set("student_type", params.student_type);
 
   try {
     const res = await fetch(`${baseUrl}/api/data/students?${searchParams.toString()}`);
@@ -174,6 +180,57 @@ export const batchDeleteStudentsApi = async (
     return {
       success: false,
       message: err.message || "Network error while batch deleting students.",
+    };
+  }
+};
+
+/**
+ * Toggle student status (Rule 7: Active vs. Left repository)
+ */
+export const toggleStudentStatusApi = async (
+  id: string,
+  status: "Active" | "Left"
+): Promise<{ success: boolean; message: string; data?: any }> => {
+  const baseUrl = getBaseUrl();
+  try {
+    const res = await fetch(`${baseUrl}/api/data/students/${encodeURIComponent(id)}/status`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status }),
+    });
+    const data = await res.json();
+    return {
+      success: res.ok && data.success !== false,
+      message: data.message || (res.ok ? "Student status updated" : "Failed to toggle status"),
+      data: data.data,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      message: err.message || "Network error while toggling student status.",
+    };
+  }
+};
+
+/**
+ * Fetch comprehensive Student Fee Ledger (Section 5 View 3)
+ */
+export const getStudentLedgerApi = async (
+  idOrGr: string
+): Promise<{ success: boolean; message?: string; data?: any }> => {
+  const baseUrl = getBaseUrl();
+  try {
+    const res = await fetch(`${baseUrl}/api/data/students/${encodeURIComponent(idOrGr)}/ledger`);
+    const data = await res.json();
+    return {
+      success: res.ok && data.success !== false,
+      message: data.message,
+      data: data.data,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      message: err.message || "Network error while fetching student ledger.",
     };
   }
 };

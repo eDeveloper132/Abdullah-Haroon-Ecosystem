@@ -28,10 +28,11 @@ export const EditStudentModal: React.FC<EditStudentModalProps> = ({
         student_name: student.student_name,
         father_name: student.father_name,
         class_name: student.class_name,
-        section: student.section || "A",
+        section: student.section || "",
         student_type: student.student_type || "Regular",
+        monthly_fee: student.monthly_fee ?? 0,
         fee_exempt: student.fee_exempt ?? false,
-        status: student.status || "active",
+        status: student.status ? (String(student.status).toLowerCase() === "left" ? "Left" : "Active") : "Active",
         admission_date: student.admission_date,
       });
       setError("");
@@ -46,6 +47,7 @@ export const EditStudentModal: React.FC<EditStudentModalProps> = ({
       ...prev,
       student_type: type,
       fee_exempt: isOrphanage ? true : prev.fee_exempt,
+      monthly_fee: isOrphanage ? 0 : prev.monthly_fee,
     }));
   };
 
@@ -120,7 +122,7 @@ export const EditStudentModal: React.FC<EditStudentModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Class *</label>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">Class / Grade *</label>
               <input
                 type="text"
                 required
@@ -131,37 +133,44 @@ export const EditStudentModal: React.FC<EditStudentModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Section</label>
-              <input
-                type="text"
-                value={formData.section || ""}
-                onChange={(e) => setFormData({ ...formData, section: e.target.value })}
-                className="w-full text-xs px-3 py-2 border border-slate-300 rounded-lg text-slate-800"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Category</label>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">Category (Student Type) *</label>
               <select
                 value={formData.student_type || "Regular"}
                 onChange={(e) => handleTypeChange(e.target.value)}
                 className="w-full text-xs px-3 py-2 border border-slate-300 rounded-lg text-slate-800"
               >
                 <option value="Regular">Regular Student</option>
-                <option value="Orphanage">Orphanage (Dar-ul-Kafala)</option>
+                <option value="Orphanage">Orphanage (Ashiana - 100% Free)</option>
               </select>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Status</label>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">
+                Agreed Monthly Fee (PKR) *
+              </label>
+              <input
+                type="number"
+                min="0"
+                required
+                disabled={formData.student_type === "Orphanage"}
+                value={formData.student_type === "Orphanage" ? 0 : formData.monthly_fee ?? ""}
+                onChange={(e) => setFormData({ ...formData, monthly_fee: Number(e.target.value) })}
+                className="w-full text-xs px-3 py-2 border border-slate-300 rounded-lg text-slate-800 disabled:bg-slate-100 disabled:text-slate-500 font-mono"
+              />
+              {formData.student_type === "Orphanage" && (
+                <span className="text-[10px] text-emerald-600 font-medium">Orphanage students are permanently PKR 0</span>
+              )}
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">Lifecycle Status *</label>
               <select
-                value={formData.status || "active"}
-                onChange={(e) => setFormData({ ...formData, status: e.target.value })}
+                value={formData.status || "Active"}
+                onChange={(e) => setFormData({ ...formData, status: e.target.value as "Active" | "Left" })}
                 className="w-full text-xs px-3 py-2 border border-slate-300 rounded-lg text-slate-800"
               >
-                <option value="active">Active</option>
-                <option value="inactive">Inactive</option>
-                <option value="struck_off">Struck Off</option>
+                <option value="Active">Active Student</option>
+                <option value="Left">Left / Inactive (Archive)</option>
               </select>
             </div>
 

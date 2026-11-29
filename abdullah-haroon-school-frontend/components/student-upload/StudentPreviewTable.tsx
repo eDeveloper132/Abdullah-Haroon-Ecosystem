@@ -67,7 +67,7 @@ export const StudentPreviewTable: React.FC<StudentPreviewTableProps> = ({
               <th className="py-2.5 px-3">Student Name</th>
               <th className="py-2.5 px-3">Father Name</th>
               <th className="py-2.5 px-3">Class</th>
-              <th className="py-2.5 px-3">Sec</th>
+              <th className="py-2.5 px-3">Monthly Fee</th>
               <th className="py-2.5 px-3">Type</th>
               <th className="py-2.5 px-3">Exempt?</th>
               <th className="py-2.5 px-3">Adm. Date</th>
@@ -107,7 +107,9 @@ export const StudentPreviewTable: React.FC<StudentPreviewTableProps> = ({
                   <td className="py-2 px-3 text-slate-800 font-medium">
                     {r.class_name || <span className="text-rose-500 italic">Missing</span>}
                   </td>
-                  <td className="py-2 px-3 text-slate-600">{r.section}</td>
+                  <td className="py-2 px-3 font-mono font-semibold text-slate-800">
+                    {r.student_type?.toLowerCase() === "orphanage" ? "Rs. 0 (Exempt)" : `Rs. ${(r.monthly_fee || 0).toLocaleString()}`}
+                  </td>
                   <td className="py-2 px-3">
                     <span className="capitalize px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[11px]">
                       {r.student_type}

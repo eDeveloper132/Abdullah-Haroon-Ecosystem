@@ -6,3 +6,4 @@ Abdullah Haroon School/
 .env.local
 .vercel
 .next
+*.tsbuildinfo

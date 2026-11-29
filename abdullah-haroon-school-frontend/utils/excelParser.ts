@@ -25,6 +25,8 @@ export const mapStudentRow = (rawRow: Record<string, any>) => {
       normalized.father_name = v;
     } else if (["classname", "class", "grade", "standard"].includes(clean)) {
       normalized.class_name = v;
+    } else if (["monthlyfee", "fee", "tuitionfee", "monthlytuitionfee", "agreedfee"].includes(clean)) {
+      normalized.monthly_fee = v;
     } else if (["section", "sec"].includes(clean)) {
       normalized.section = v;
     } else if (["studenttype", "type", "category"].includes(clean)) {
@@ -40,6 +42,7 @@ export const mapStudentRow = (rawRow: Record<string, any>) => {
       if (k === "student_name") normalized.student_name = v;
       if (k === "father_name") normalized.father_name = v;
       if (k === "class_name") normalized.class_name = v;
+      if (k === "monthly_fee") normalized.monthly_fee = v;
       if (k === "section") normalized.section = v;
       if (k === "student_type") normalized.student_type = v;
       if (k === "fee_exempt") normalized.fee_exempt = v;
@@ -62,10 +65,12 @@ export const parseStudentWorksheet = (worksheet: XLSX.WorkSheet): ParsedStudentR
     const student_name = mapped.student_name ? String(mapped.student_name).trim() : "";
     const father_name = mapped.father_name ? String(mapped.father_name).trim() : "";
     const class_name = mapped.class_name ? String(mapped.class_name).trim() : "";
-    const section = mapped.section ? String(mapped.section).trim() : "A";
-    const student_type = mapped.student_type ? String(mapped.student_type).trim() : "regular";
-    const status = mapped.status ? String(mapped.status).trim() : "active";
-    const fee_exempt = parseBooleanValue(mapped.fee_exempt);
+    const section = mapped.section ? String(mapped.section).trim() : "";
+    const student_type = mapped.student_type ? String(mapped.student_type).trim() : "Regular";
+    const status = mapped.status ? (String(mapped.status).trim().toLowerCase() === "left" ? "Left" : "Active") : "Active";
+    const isOrphanage = student_type.toLowerCase() === "orphanage" || student_type.toLowerCase() === "orphan";
+    const fee_exempt = isOrphanage ? true : parseBooleanValue(mapped.fee_exempt);
+    const monthly_fee = isOrphanage ? 0 : parseNumberValue(mapped.monthly_fee, 0);
     const admission_date = formatDateValue(mapped.admission_date);
 
     const errors: string[] = [];
@@ -80,10 +85,11 @@ export const parseStudentWorksheet = (worksheet: XLSX.WorkSheet): ParsedStudentR
       student_name,
       father_name,
       class_name,
-      section: section || "A",
-      student_type: student_type || "regular",
+      section,
+      student_type: isOrphanage ? "Orphanage" : "Regular",
+      monthly_fee,
       fee_exempt,
-      status: status || "active",
+      status,
       admission_date,
       isValid: errors.length === 0,
       errors,
@@ -181,10 +187,10 @@ export const downloadStudentTemplate = () => {
       student_name: "Muhammad Ali",
       father_name: "Tariq Mahmood",
       class_name: "Class 1",
-      section: "A",
-      student_type: "regular",
+      monthly_fee: 1400,
+      student_type: "Regular",
       fee_exempt: "no",
-      status: "active",
+      status: "Active",
       admission_date: "2024-03-01",
     },
     {
@@ -192,10 +198,10 @@ export const downloadStudentTemplate = () => {
       student_name: "Fatima Khan",
       father_name: "Imran Khan",
       class_name: "Class 1",
-      section: "B",
-      student_type: "orphan",
+      monthly_fee: 0,
+      student_type: "Orphanage",
       fee_exempt: "yes",
-      status: "active",
+      status: "Active",
       admission_date: "2024-03-10",
     },
     {
@@ -203,10 +209,10 @@ export const downloadStudentTemplate = () => {
       student_name: "Bilal Hussain",
       father_name: "Hussain Shah",
       class_name: "Class 2",
-      section: "A",
-      student_type: "regular",
+      monthly_fee: 1800,
+      student_type: "Regular",
       fee_exempt: "no",
-      status: "active",
+      status: "Active",
       admission_date: "2024-03-15",
     },
   ];
@@ -217,7 +223,7 @@ export const downloadStudentTemplate = () => {
     { wch: 20 },
     { wch: 20 },
     { wch: 14 },
-    { wch: 10 },
+    { wch: 14 },
     { wch: 14 },
     { wch: 12 },
     { wch: 12 },
@@ -239,10 +245,9 @@ export const downloadFeeTemplate = () => {
       monthly_tuition_fee: 1500,
       admission_fee: 5000,
       due_day_of_month: 10,
-      late_fee_amount: 200,
-      student_type: "regular",
+      student_type: "Regular",
       fee_exempt: "no",
-      status: "active",
+      status: "Active",
       admission_date: "2024-01-01",
     },
     {
@@ -250,10 +255,9 @@ export const downloadFeeTemplate = () => {
       monthly_tuition_fee: 1600,
       admission_fee: 5000,
       due_day_of_month: 10,
-      late_fee_amount: 200,
-      student_type: "regular",
+      student_type: "Regular",
       fee_exempt: "no",
-      status: "active",
+      status: "Active",
       admission_date: "2024-01-01",
     },
     {
@@ -261,10 +265,9 @@ export const downloadFeeTemplate = () => {
       monthly_tuition_fee: 1800,
       admission_fee: 6000,
       due_day_of_month: 10,
-      late_fee_amount: 250,
-      student_type: "regular",
+      student_type: "Regular",
       fee_exempt: "no",
-      status: "active",
+      status: "Active",
       admission_date: "2024-01-01",
     },
   ];
@@ -275,7 +278,6 @@ export const downloadFeeTemplate = () => {
     { wch: 20 },
     { wch: 16 },
     { wch: 18 },
-    { wch: 16 },
     { wch: 14 },
     { wch: 12 },
     { wch: 12 },

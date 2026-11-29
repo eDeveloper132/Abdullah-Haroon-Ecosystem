@@ -1,6 +1,7 @@
 import { FeeVoucher } from "../models/voucher.model.js";
 import { Student } from "../models/student.model.js";
 import { FeeStructure } from "../models/fee.model.js";
+import { FeePayment } from "../models/payment.model.js";
 import { escapeRegex } from "../utils/parsers.js";
 /**
  * Format Date to YYYY-MM
@@ -69,105 +70,83 @@ export const generateMonthlyVouchers = async (options = {}) => {
         }
         currentSeq++;
         const voucher_no = `VCH-${cleanYearMonth}-${String(currentSeq).padStart(3, "0")}`;
-        // Check Orphanage rule
+        // Rule 4: Orphanage students are strictly excluded from voucher generation
         const isOrphanage = (student.student_type && student.student_type.toLowerCase() === "orphanage") ||
             student.fee_exempt === true;
-        // Issue date is 1st of billing month (or current date if current month)
-        const issue_date = new Date(year, monthIndex, 1);
         if (isOrphanage) {
-            // Orphanage rule: permanently 0 for fees, status = Exempt
-            const due_date = new Date(year, monthIndex, 10);
-            const voucher = new FeeVoucher({
-                voucher_no,
-                gr_number: student.gr_number,
-                student_name: student.student_name,
-                father_name: student.father_name,
-                class_name: student.class_name,
-                section: student.section || "A",
-                student_type: "Orphanage",
-                billing_month: billingMonth,
-                issue_date,
-                due_date,
-                due_day_of_month: 10,
-                base_fee: 0,
-                arrears_amount: 0,
-                late_fee_amount: 0,
-                late_fee_applied: 0,
-                total_payable_before_due: 0,
-                total_payable_after_due: 0,
-                payment_status: "Exempt",
-                audit_logs: [
-                    {
-                        timestamp: new Date(),
-                        user_id: userId,
-                        action: "VOUCHER_GENERATED",
-                        note: "Orphanage student: total fee exemption applied.",
-                    },
-                ],
-            });
-            await voucher.save();
-            generatedCount++;
             exemptCount++;
             continue;
         }
-        // Regular student: look up fee structure for class
-        const classKey = student.class_name.trim().toLowerCase();
-        const classFee = feeMap.get(classKey);
-        const base_fee = classFee?.monthly_tuition_fee || 0;
-        const due_day_of_month = options.dueDayOverride || classFee?.due_day_of_month || 10;
-        const late_fee_amount = classFee?.late_fee_amount || 0;
-        // Calculate due date
+        // Rule 1: Individual Student-Level Fixed Monthly Fee
+        let monthly_fee = student.monthly_fee || 0;
+        if (monthly_fee === 0) {
+            const classKey = student.class_name.trim().toLowerCase();
+            const classFee = feeMap.get(classKey);
+            monthly_fee = classFee?.monthly_tuition_fee || 0;
+        }
+        const due_day_of_month = options.dueDayOverride || 10;
+        const issue_date = new Date(year, monthIndex, 1);
         const due_date = new Date(year, monthIndex, Math.min(28, due_day_of_month));
         // Automatic Arrears Carry-Forward:
-        // Query prior unpaid vouchers for this gr_number
-        const priorUnpaidVouchers = await FeeVoucher.find({
+        // Query prior unpaid & partial vouchers for this gr_number
+        const priorVouchers = await FeeVoucher.find({
             gr_number: student.gr_number,
             billing_month: { $lt: billingMonth },
-            payment_status: "Unpaid",
+            payment_status: { $in: ["Unpaid", "Partial"] },
         })
             .sort({ billing_month: -1 })
             .lean();
-        let arrears_amount = 0;
-        if (priorUnpaidVouchers.length > 0) {
-            // Rolling forward the total unpaid balance
-            for (const p of priorUnpaidVouchers) {
-                arrears_amount += (p.base_fee || 0);
+        let previous_arrears = 0;
+        for (const p of priorVouchers) {
+            if (p.balance_remaining !== undefined && p.balance_remaining !== null) {
+                previous_arrears += p.balance_remaining;
+            }
+            else {
+                const fee = p.monthly_fee || p.base_fee || 0;
+                const paid = p.amount_paid || 0;
+                previous_arrears += Math.max(0, fee - paid);
             }
         }
-        const total_payable_before_due = base_fee + arrears_amount;
-        const total_payable_after_due = total_payable_before_due + late_fee_amount;
+        // Rule 3: Zero Late Fee / No Penalty Policy
+        const total_payable = monthly_fee + previous_arrears;
         const voucher = new FeeVoucher({
             voucher_no,
             gr_number: student.gr_number,
             student_name: student.student_name,
             father_name: student.father_name,
             class_name: student.class_name,
-            section: student.section || "A",
+            section: student.section || "",
             student_type: "Regular",
             billing_month: billingMonth,
             issue_date,
             due_date,
             due_day_of_month,
-            base_fee,
-            arrears_amount,
-            late_fee_amount,
-            late_fee_applied: 0,
-            total_payable_before_due,
-            total_payable_after_due,
+            monthly_fee,
+            previous_arrears,
+            total_payable,
+            amount_paid: 0,
+            balance_remaining: total_payable,
             payment_status: "Unpaid",
+            // Legacy fields for backward compatibility:
+            base_fee: monthly_fee,
+            arrears_amount: previous_arrears,
+            late_fee_amount: 0,
+            late_fee_applied: 0,
+            total_payable_before_due: total_payable,
+            total_payable_after_due: total_payable,
             audit_logs: [
                 {
                     timestamp: new Date(),
                     user_id: userId,
                     action: "VOUCHER_GENERATED",
-                    note: `Regular billing for ${billingMonth}. Arrears: ${arrears_amount}.`,
+                    note: `Regular billing for ${billingMonth}. Monthly Fee: PKR ${monthly_fee}. Previous Arrears: PKR ${previous_arrears}. Total Payable: PKR ${total_payable}.`,
                 },
             ],
         });
         await voucher.save();
         generatedCount++;
         regularCount++;
-        totalBilledAmount += total_payable_before_due;
+        totalBilledAmount += total_payable;
     }
     return {
         billingMonth,
@@ -180,19 +159,25 @@ export const generateMonthlyVouchers = async (options = {}) => {
     };
 };
 /**
- * Step 5: Fee Collection & Receipt Generation
- * Checks due date:
- * - If paid on or before due date: late_fee_applied = 0
- * - If paid after due date: late_fee_applied = late_fee_amount
- * Generates sequential digital receipt REC-YYYYMM-XXX
+ * Step 4 & 5: Fee Collection & Partial Payment Recording (Rules 3, 5, 6)
+ * - Supports partial payments at collection time (carrying forward remaining balance).
+ * - Automatic staff attribution: captures recorded_by_name and recorded_by_user_id.
+ * - Exact server date (YYYY-MM-DD) and timestamp (HH:mm:ss) recorded into fee_payments table.
+ * - Zero late fee penalty applied.
  */
 export const collectFee = async (voucher_no_or_gr, options = {}) => {
-    const operatorId = options.operatorId || "OPERATOR-1";
-    const postingDate = options.postingDate || new Date();
-    // Search by voucher_no or by gr_number (most recent unpaid)
+    const operatorId = options.operatorId || "USR-102";
+    const operatorName = options.operatorName || (options.operatorId === "USR-102" ? "Miss Hina" : options.operatorId || "Miss Hina");
+    const now = options.postingDate || new Date();
+    const payment_date = now.toISOString().split("T")[0];
+    const payment_time = now.toTimeString().split(" ")[0];
+    // Search by voucher_no or by gr_number (most recent unpaid or partial)
     let voucher = await FeeVoucher.findOne({ voucher_no: voucher_no_or_gr.trim() });
     if (!voucher) {
-        const grQuery = { gr_number: voucher_no_or_gr.trim(), payment_status: "Unpaid" };
+        const grQuery = {
+            gr_number: voucher_no_or_gr.trim(),
+            payment_status: { $in: ["Unpaid", "Partial"] },
+        };
         if (options.billingMonth) {
             grQuery.billing_month = options.billingMonth;
         }
@@ -201,13 +186,13 @@ export const collectFee = async (voucher_no_or_gr, options = {}) => {
     if (!voucher) {
         return {
             success: false,
-            message: `No active unpaid voucher found for "${voucher_no_or_gr}".`,
+            message: `No active unpaid/partial voucher found for "${voucher_no_or_gr}".`,
         };
     }
     if (voucher.payment_status === "Paid") {
         return {
             success: false,
-            message: `Voucher ${voucher.voucher_no} is already paid on ${voucher.paid_date?.toLocaleDateString()}. Receipt: ${voucher.receipt_no}`,
+            message: `Voucher ${voucher.voucher_no} is already fully paid. Receipt: ${voucher.receipt_no}`,
             voucher,
         };
     }
@@ -218,54 +203,105 @@ export const collectFee = async (voucher_no_or_gr, options = {}) => {
             voucher,
         };
     }
-    // Automatic Late Fee Calculation:
-    // Normalize date without hours for fair comparison
-    const dueDateOnly = new Date(voucher.due_date);
-    dueDateOnly.setHours(23, 59, 59, 999);
-    const isLate = postingDate.getTime() > dueDateOnly.getTime();
-    const late_fee_applied = isLate ? voucher.late_fee_amount : 0;
-    const amount_paid = voucher.total_payable_before_due + late_fee_applied;
+    // Calculate outstanding balance
+    const totalPayable = voucher.total_payable || voucher.total_payable_before_due || ((voucher.monthly_fee || voucher.base_fee || 0) + (voucher.previous_arrears || voucher.arrears_amount || 0));
+    const currentPaid = voucher.amount_paid || 0;
+    const currentBalance = voucher.balance_remaining !== undefined && voucher.balance_remaining !== null
+        ? voucher.balance_remaining
+        : Math.max(0, totalPayable - currentPaid);
+    // Partial Payment Support (Rule 5):
+    // If payment_amount is passed, use it up to currentBalance; otherwise default to full remaining balance
+    const requestedAmount = options.payment_amount !== undefined && options.payment_amount !== null && options.payment_amount > 0
+        ? Number(options.payment_amount)
+        : currentBalance;
+    const amount_received = Math.min(currentBalance, requestedAmount);
+    if (amount_received <= 0) {
+        return {
+            success: false,
+            message: "Payment amount must be greater than 0.",
+            voucher,
+        };
+    }
     // Generate sequential receipt number REC-YYYYMM-XXX
-    const yearStr = String(postingDate.getFullYear());
-    const monthStr = String(postingDate.getMonth() + 1).padStart(2, "0");
+    const yearStr = String(now.getFullYear());
+    const monthStr = String(now.getMonth() + 1).padStart(2, "0");
     const cleanYearMonth = `${yearStr}${monthStr}`;
-    // Find max receipt number for this month
-    const lastReceipt = await FeeVoucher.findOne({
-        receipt_no: { $regex: `^REC-${cleanYearMonth}-` },
-    })
-        .sort({ receipt_no: -1 })
-        .select("receipt_no")
-        .lean();
+    // Find max receipt number for this month from FeePayment or FeeVoucher
     let nextReceiptSeq = 1;
-    if (lastReceipt && lastReceipt.receipt_no) {
-        const parts = lastReceipt.receipt_no.split("-");
-        if (parts.length === 3 && parts[2]) {
-            const seq = parseInt(parts[2], 10);
-            if (!isNaN(seq))
-                nextReceiptSeq = seq + 1;
+    const [lastPayment, lastVoucher] = await Promise.all([
+        FeePayment.findOne({ receipt_no: { $regex: `^REC-${cleanYearMonth}-` } })
+            .sort({ receipt_no: -1 })
+            .select("receipt_no")
+            .lean(),
+        FeeVoucher.findOne({ receipt_no: { $regex: `^REC-${cleanYearMonth}-` } })
+            .sort({ receipt_no: -1 })
+            .select("receipt_no")
+            .lean(),
+    ]);
+    const candidates = [lastPayment?.receipt_no, lastVoucher?.receipt_no].filter(Boolean);
+    for (const c of candidates) {
+        if (c) {
+            const parts = c.split("-");
+            if (parts.length === 3 && parts[2]) {
+                const s = parseInt(parts[2], 10);
+                if (!isNaN(s) && s >= nextReceiptSeq) {
+                    nextReceiptSeq = s + 1;
+                }
+            }
         }
     }
     const receipt_no = `REC-${cleanYearMonth}-${String(nextReceiptSeq).padStart(3, "0")}`;
-    // Update voucher
-    voucher.payment_status = "Paid";
-    voucher.paid_date = postingDate;
-    voucher.late_fee_applied = late_fee_applied;
+    // 1. Audit log transaction in Table 3: fee_payments
+    const paymentRecord = new FeePayment({
+        receipt_no,
+        voucher_no: voucher.voucher_no,
+        gr_number: voucher.gr_number,
+        student_name: voucher.student_name,
+        class_name: voucher.class_name,
+        amount_received,
+        payment_date,
+        payment_time,
+        recorded_by_name: operatorName,
+        recorded_by_user_id: operatorId,
+        payment_method: options.payment_method || "Cash",
+        notes: options.notes || "",
+    });
+    await paymentRecord.save();
+    // 2. Update Voucher
+    const newAmountPaid = currentPaid + amount_received;
+    const newBalanceRemaining = Math.max(0, totalPayable - newAmountPaid);
+    const newStatus = newBalanceRemaining === 0 ? "Paid" : "Partial";
+    voucher.amount_paid = newAmountPaid;
+    voucher.balance_remaining = newBalanceRemaining;
+    voucher.payment_status = newStatus;
     voucher.receipt_no = receipt_no;
-    voucher.collected_by = operatorId;
+    voucher.payment_date = now;
+    voucher.payment_time = payment_time;
+    voucher.recorded_by_name = operatorName;
+    voucher.recorded_by_user_id = operatorId;
+    voucher.paid_date = now;
+    voucher.collected_by = operatorName;
+    voucher.late_fee_applied = 0; // Rule 3: Zero late fee policy
     voucher.audit_logs.push({
-        timestamp: new Date(),
+        timestamp: now,
         user_id: operatorId,
         action: "FEE_COLLECTED",
-        note: `Amount PKR ${amount_paid} received. Late fee: PKR ${late_fee_applied}. Receipt: ${receipt_no}.`,
+        note: `Amount PKR ${amount_received} received by ${operatorName} (${operatorId}). Status: ${newStatus}. Balance Remaining: PKR ${newBalanceRemaining}. Receipt: ${receipt_no}.`,
     });
     await voucher.save();
     return {
         success: true,
-        message: `Fee successfully collected for ${voucher.student_name} (${voucher.gr_number}). Receipt #${receipt_no} generated.`,
+        message: `Payment of PKR ${amount_received} recorded for ${voucher.student_name} (${voucher.gr_number}). Status: ${newStatus}. Receipt #${receipt_no} issued by ${operatorName}.`,
         voucher,
         receipt_no,
-        amount_paid,
-        late_fee_applied,
+        amount_paid: amount_received,
+        balance_remaining: newBalanceRemaining,
+        payment_status: newStatus,
+        payment_date,
+        payment_time,
+        recorded_by_name: operatorName,
+        recorded_by_user_id: operatorId,
+        late_fee_applied: 0,
     };
 };
 /**
@@ -283,7 +319,12 @@ export const fetchVouchers = async (params = {}) => {
         query.section = params.section;
     }
     if (params.status && params.status !== "all") {
-        query.payment_status = params.status;
+        if (params.status.toLowerCase() === "pending" || params.status.toLowerCase() === "pending_dues") {
+            query.payment_status = { $in: ["Unpaid", "Partial"] };
+        }
+        else {
+            query.payment_status = params.status;
+        }
     }
     if (params.q && params.q.trim()) {
         const safeQ = escapeRegex(params.q.trim());
@@ -322,9 +363,10 @@ export const computeVoucherStats = async (billingMonth) => {
     const match = {};
     if (billingMonth)
         match.billing_month = billingMonth;
-    const [total, paid, unpaid, exempt, aggregated] = await Promise.all([
+    const [total, paid, partial, unpaid, exempt, aggregated] = await Promise.all([
         FeeVoucher.countDocuments(match),
         FeeVoucher.countDocuments({ ...match, payment_status: "Paid" }),
+        FeeVoucher.countDocuments({ ...match, payment_status: "Partial" }),
         FeeVoucher.countDocuments({ ...match, payment_status: "Unpaid" }),
         FeeVoucher.countDocuments({ ...match, payment_status: "Exempt" }),
         FeeVoucher.aggregate([
@@ -332,34 +374,52 @@ export const computeVoucherStats = async (billingMonth) => {
             {
                 $group: {
                     _id: null,
-                    totalBilled: { $sum: "$total_payable_before_due" },
+                    totalBilled: {
+                        $sum: { $ifNull: ["$total_payable", { $ifNull: ["$total_payable_before_due", 0] }] },
+                    },
                     totalCollected: {
                         $sum: {
                             $cond: [
-                                { $eq: ["$payment_status", "Paid"] },
-                                { $add: ["$total_payable_before_due", "$late_fee_applied"] },
-                                0,
+                                { $gt: ["$amount_paid", 0] },
+                                "$amount_paid",
+                                {
+                                    $cond: [
+                                        { $eq: ["$payment_status", "Paid"] },
+                                        { $add: [{ $ifNull: ["$total_payable_before_due", 0] }, { $ifNull: ["$late_fee_applied", 0] }] },
+                                        0,
+                                    ],
+                                },
                             ],
                         },
                     },
-                    totalArrears: {
+                    totalPending: {
                         $sum: {
-                            $cond: [{ $eq: ["$payment_status", "Unpaid"] }, "$total_payable_before_due", 0],
+                            $cond: [
+                                { $eq: ["$payment_status", "Paid"] },
+                                0,
+                                {
+                                    $ifNull: [
+                                        "$balance_remaining",
+                                        { $subtract: [{ $ifNull: ["$total_payable_before_due", 0] }, { $ifNull: ["$amount_paid", 0] }] },
+                                    ],
+                                },
+                            ],
                         },
                     },
                 },
             },
         ]),
     ]);
-    const stats = aggregated[0] || { totalBilled: 0, totalCollected: 0, totalArrears: 0 };
+    const stats = aggregated[0] || { totalBilled: 0, totalCollected: 0, totalPending: 0 };
     return {
         totalVouchers: total,
         paidCount: paid,
+        partialCount: partial,
         unpaidCount: unpaid,
         exemptCount: exempt,
         totalBilled: stats.totalBilled || 0,
         totalCollected: stats.totalCollected || 0,
-        totalPending: stats.totalArrears || 0,
+        totalPending: stats.totalPending || 0,
     };
 };
 /**
@@ -495,38 +555,55 @@ export const createSingleVoucher = async (payload) => {
         }
     }
     const voucher_no = `VCH-${cleanYearMonth}-${String(nextSeq).padStart(3, "0")}`;
+    // Rule 4: Orphanage students are strictly excluded from voucher generation
     const isOrphanage = (student.student_type && student.student_type.toLowerCase() === "orphanage") ||
         student.fee_exempt === true;
-    const base_fee = isOrphanage ? 0 : payload.base_fee !== undefined ? payload.base_fee : 0;
-    const late_fee_amount = isOrphanage ? 0 : payload.late_fee_amount !== undefined ? payload.late_fee_amount : 0;
-    const total_payable_before_due = base_fee;
-    const total_payable_after_due = base_fee + late_fee_amount;
+    if (isOrphanage) {
+        return {
+            success: false,
+            message: `Orphanage (Ashiana) student ${student.student_name} is permanently fee-exempt. Monthly fee vouchers are strictly not generated for Orphanage students.`,
+        };
+    }
+    // Rule 7: Left students excluded from billing
+    if (student.status && student.status.toLowerCase() === "left") {
+        return {
+            success: false,
+            message: `Student ${student.student_name} (GR #${student.gr_number}) is currently marked as Left. Please reactivate student before generating a fee voucher.`,
+        };
+    }
+    const base_fee = payload.base_fee !== undefined ? payload.base_fee : (student.monthly_fee || 0);
+    const total_payable = base_fee;
     const voucher = new FeeVoucher({
         voucher_no,
         gr_number: student.gr_number,
         student_name: student.student_name,
         father_name: student.father_name,
         class_name: student.class_name,
-        section: student.section || "A",
-        student_type: isOrphanage ? "Orphanage" : "Regular",
+        section: student.section || "",
+        student_type: "Regular",
         billing_month: payload.billing_month,
         issue_date: new Date(),
         due_date: payload.due_date ? new Date(payload.due_date) : new Date(parseInt(yearStr, 10), parseInt(monthStr, 10) - 1, 10),
         due_day_of_month: 10,
+        monthly_fee: base_fee,
+        previous_arrears: 0,
+        total_payable,
+        amount_paid: 0,
+        balance_remaining: total_payable,
+        payment_status: "Unpaid",
         base_fee,
         arrears_amount: 0,
-        late_fee_amount,
+        late_fee_amount: 0,
         late_fee_applied: 0,
-        total_payable_before_due,
-        total_payable_after_due,
-        payment_status: isOrphanage ? "Exempt" : "Unpaid",
+        total_payable_before_due: total_payable,
+        total_payable_after_due: total_payable,
         notes: payload.notes || "",
         audit_logs: [
             {
                 timestamp: new Date(),
                 user_id: payload.userId || "ADMIN",
                 action: "VOUCHER_CREATED_MANUAL",
-                note: `Single voucher generated manually.`,
+                note: `Single voucher generated manually for ${payload.billing_month}. Monthly Fee: PKR ${base_fee}.`,
             },
         ],
     });
@@ -538,16 +615,10 @@ export const createSingleVoucher = async (payload) => {
     };
 };
 /**
- * Fetch paid receipts list
+ * Fetch paid receipts list (Table 3: fee_payments & legacy voucher receipts)
  */
 export const fetchReceipts = async (params = {}) => {
-    const query = {
-        payment_status: "Paid",
-        receipt_no: { $ne: null },
-    };
-    if (params.billingMonth) {
-        query.billing_month = params.billingMonth;
-    }
+    const query = {};
     if (params.q && params.q.trim()) {
         const safeQ = escapeRegex(params.q.trim());
         query.$or = [
@@ -555,22 +626,69 @@ export const fetchReceipts = async (params = {}) => {
             { voucher_no: { $regex: safeQ, $options: "i" } },
             { gr_number: { $regex: safeQ, $options: "i" } },
             { student_name: { $regex: safeQ, $options: "i" } },
-            { collected_by: { $regex: safeQ, $options: "i" } },
+            { recorded_by_name: { $regex: safeQ, $options: "i" } },
         ];
     }
     const page = Math.max(1, params.page || 1);
     const limit = params.limit ? Math.min(200, params.limit) : 25;
     const skip = (page - 1) * limit;
-    const [data, total] = await Promise.all([
-        FeeVoucher.find(query).sort({ paid_date: -1 }).skip(skip).limit(limit).lean(),
-        FeeVoucher.countDocuments(query),
+    // First check FeePayment collection
+    const [payments, paymentTotal] = await Promise.all([
+        FeePayment.find(query).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+        FeePayment.countDocuments(query),
     ]);
+    if (paymentTotal > 0) {
+        return {
+            data: payments,
+            total: paymentTotal,
+            page,
+            totalPages: Math.ceil(paymentTotal / limit) || 1,
+            count: payments.length,
+        };
+    }
+    // Fallback to legacy FeeVoucher records if FeePayment collection is empty
+    const vQuery = {
+        payment_status: { $in: ["Paid", "Partial"] },
+        receipt_no: { $ne: null },
+    };
+    if (params.billingMonth) {
+        vQuery.billing_month = params.billingMonth;
+    }
+    if (params.q && params.q.trim()) {
+        const safeQ = escapeRegex(params.q.trim());
+        vQuery.$or = [
+            { receipt_no: { $regex: safeQ, $options: "i" } },
+            { voucher_no: { $regex: safeQ, $options: "i" } },
+            { gr_number: { $regex: safeQ, $options: "i" } },
+            { student_name: { $regex: safeQ, $options: "i" } },
+            { collected_by: { $regex: safeQ, $options: "i" } },
+            { recorded_by_name: { $regex: safeQ, $options: "i" } },
+        ];
+    }
+    const [vouchers, vTotal] = await Promise.all([
+        FeeVoucher.find(vQuery).sort({ paid_date: -1, createdAt: -1 }).skip(skip).limit(limit).lean(),
+        FeeVoucher.countDocuments(vQuery),
+    ]);
+    const mapped = vouchers.map((v) => ({
+        _id: v._id,
+        receipt_no: v.receipt_no,
+        voucher_no: v.voucher_no,
+        gr_number: v.gr_number,
+        student_name: v.student_name,
+        class_name: v.class_name,
+        amount_received: v.amount_paid || v.total_payable_before_due || 0,
+        payment_date: v.payment_date ? new Date(v.payment_date).toISOString().split("T")[0] : v.paid_date ? new Date(v.paid_date).toISOString().split("T")[0] : "N/A",
+        payment_time: v.payment_time || (v.paid_date ? new Date(v.paid_date).toTimeString().split(" ")[0] : "N/A"),
+        recorded_by_name: v.recorded_by_name || v.collected_by || "Miss Hina",
+        recorded_by_user_id: v.recorded_by_user_id || "USR-102",
+        billing_month: v.billing_month,
+    }));
     return {
-        data,
-        total,
+        data: mapped,
+        total: vTotal,
         page,
-        totalPages: Math.ceil(total / limit) || 1,
-        count: data.length,
+        totalPages: Math.ceil(vTotal / limit) || 1,
+        count: mapped.length,
     };
 };
 //# sourceMappingURL=voucher.service.js.map

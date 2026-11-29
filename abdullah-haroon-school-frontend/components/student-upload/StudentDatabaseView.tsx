@@ -15,12 +15,16 @@ interface StudentDatabaseViewProps {
   search: string;
   stats: StudentStatsData | null;
   deletingId?: string | null;
+  activeTab: "active" | "left";
+  onTabChange: (tab: "active" | "left") => void;
   onSearchChange: (q: string) => void;
   onPageChange: (newPage: number) => void;
   onRefresh: () => void;
   onDeleteStudent: (id: string, name: string, gr: string) => void;
   onBatchDeleteStudents: (ids: string[]) => void;
   onEditStudent: (student: StudentRecord) => void;
+  onToggleStatus: (student: StudentRecord, target: "Active" | "Left") => void;
+  onViewLedger: (grNumber: string) => void;
 }
 
 export const StudentDatabaseView: React.FC<StudentDatabaseViewProps> = ({
@@ -32,22 +36,32 @@ export const StudentDatabaseView: React.FC<StudentDatabaseViewProps> = ({
   search,
   stats,
   deletingId,
+  activeTab,
+  onTabChange,
   onSearchChange,
   onPageChange,
   onRefresh,
   onDeleteStudent,
   onBatchDeleteStudents,
   onEditStudent,
+  onToggleStatus,
+  onViewLedger,
 }) => {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [selectedClass, setSelectedClass] = useState<string>("all");
+  const [selectedCategory, setSelectedCategory] = useState<string>("all");
 
-  const filteredStudents =
-    selectedClass === "all"
-      ? students
-      : students.filter(
-          (s) => s.class_name.toLowerCase() === selectedClass.toLowerCase()
-        );
+  const filteredStudents = students.filter((s) => {
+    if (selectedClass !== "all" && s.class_name.toLowerCase() !== selectedClass.toLowerCase()) {
+      return false;
+    }
+    if (selectedCategory !== "all") {
+      const isOrph = s.student_type?.toLowerCase() === "orphanage" || s.fee_exempt;
+      if (selectedCategory === "Orphanage" && !isOrph) return false;
+      if (selectedCategory === "Regular" && isOrph) return false;
+    }
+    return true;
+  });
 
   const handleSelectAll = (checked: boolean) => {
     if (checked) {
@@ -86,19 +100,22 @@ export const StudentDatabaseView: React.FC<StudentDatabaseViewProps> = ({
       "Student Name": s.student_name,
       "Father Name": s.father_name,
       Class: s.class_name,
-      Section: s.section || "A",
       Category: s.student_type,
+      "Monthly Fee (PKR)": s.monthly_fee ?? 0,
       "Fee Exemption": s.fee_exempt ? "Yes" : "No",
       Status: s.status,
       "Admission Date": s.admission_date
         ? new Date(s.admission_date).toISOString().split("T")[0]
         : "",
+      "Left Date": s.left_date
+        ? new Date(s.left_date).toISOString().split("T")[0]
+        : "",
     }));
 
     const worksheet = XLSX.utils.json_to_sheet(exportData);
     const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, "Students");
-    XLSX.writeFile(workbook, `Students_Export_${new Date().toISOString().split("T")[0]}.xlsx`);
+    XLSX.utils.book_append_sheet(workbook, worksheet, activeTab === "active" ? "Active Students" : "Left Students Archive");
+    XLSX.writeFile(workbook, `Students_${activeTab}_Export_${new Date().toISOString().split("T")[0]}.xlsx`);
   };
 
   const allSelected =
@@ -112,7 +129,7 @@ export const StudentDatabaseView: React.FC<StudentDatabaseViewProps> = ({
         <div>
           <h2 className="text-xl font-bold text-slate-900">Student Admissions Database</h2>
           <p className="text-xs text-slate-600 mt-1">
-            Complete records of enrolled students with real-time search, batch deletion, and Excel export.
+            Student master records, locked individual monthly fees, lifecycle tracking (Active vs. Left), and fee ledgers.
           </p>
         </div>
 
@@ -151,17 +168,50 @@ export const StudentDatabaseView: React.FC<StudentDatabaseViewProps> = ({
             <div className="text-2xl font-bold text-emerald-600 mt-1">{stats.active}</div>
           </div>
           <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
-            <div className="text-xs font-medium text-teal-600">Fee Exempted (Orphanage)</div>
-            <div className="text-2xl font-bold text-teal-600 mt-1">{stats.feeExempt}</div>
+            <div className="text-xs font-medium text-rose-600">Left / Inactive Archive</div>
+            <div className="text-2xl font-bold text-rose-600 mt-1">{stats.left ?? (stats.total - stats.active)}</div>
           </div>
           <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
-            <div className="text-xs font-medium text-slate-500">Total Classes</div>
-            <div className="text-2xl font-bold text-slate-800 mt-1">
-              {stats.classBreakdown ? stats.classBreakdown.length : 0}
-            </div>
+            <div className="text-xs font-medium text-teal-600">Orphanage (Ashiana Free)</div>
+            <div className="text-2xl font-bold text-teal-600 mt-1">{stats.feeExempt}</div>
           </div>
         </div>
       )}
+
+      {/* Section 5: Student Management Tabs (Active Students vs. Left Archive) */}
+      <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
+        <button
+          onClick={() => onTabChange("active")}
+          className={`px-4 py-2 text-xs font-bold rounded-xl transition-all flex items-center gap-2 cursor-pointer ${
+            activeTab === "active"
+              ? "bg-slate-900 text-white shadow-sm"
+              : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
+          }`}
+        >
+          <span>Active Students List (Default View)</span>
+          <span className={`px-1.5 py-0.2 rounded-md text-[10px] font-mono ${
+            activeTab === "active" ? "bg-emerald-500 text-white" : "bg-slate-100 text-slate-700"
+          }`}>
+            {stats ? stats.active : total}
+          </span>
+        </button>
+
+        <button
+          onClick={() => onTabChange("left")}
+          className={`px-4 py-2 text-xs font-bold rounded-xl transition-all flex items-center gap-2 cursor-pointer ${
+            activeTab === "left"
+              ? "bg-rose-950 text-white shadow-sm"
+              : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
+          }`}
+        >
+          <span>Left Students Archive</span>
+          <span className={`px-1.5 py-0.2 rounded-md text-[10px] font-mono ${
+            activeTab === "left" ? "bg-rose-500 text-white" : "bg-slate-100 text-slate-700"
+          }`}>
+            {stats ? (stats.left ?? (stats.total - stats.active)) : 0}
+          </span>
+        </button>
+      </div>
 
       {/* Batch Actions Bar (when items selected) */}
       {selectedIds.length > 0 && (
@@ -195,9 +245,9 @@ export const StudentDatabaseView: React.FC<StudentDatabaseViewProps> = ({
       {/* Search & Records Table Container */}
       <ResponsiveTableContainer
         headerSlot={
-          <div className="p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex flex-1 items-center gap-3 max-w-lg">
-              <div className="relative flex-1">
+          <div className="p-4 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div className="flex flex-1 flex-wrap items-center gap-3">
+              <div className="relative flex-1 min-w-[200px]">
                 <input
                   type="text"
                   placeholder="Search GR #, student name, father name..."
@@ -210,6 +260,7 @@ export const StudentDatabaseView: React.FC<StudentDatabaseViewProps> = ({
                 </svg>
               </div>
 
+              {/* Class Filter (Rule 2: No Sections) */}
               <select
                 value={selectedClass}
                 onChange={(e) => setSelectedClass(e.target.value)}
@@ -218,6 +269,16 @@ export const StudentDatabaseView: React.FC<StudentDatabaseViewProps> = ({
                 <option value="all">All Classes</option>
                 <option value="Nursery">Nursery</option>
                 <option value="Prep">Prep</option>
+                <option value="Grade 1">Grade 1</option>
+                <option value="Grade 2">Grade 2</option>
+                <option value="Grade 3">Grade 3</option>
+                <option value="Grade 4">Grade 4</option>
+                <option value="Grade 5">Grade 5</option>
+                <option value="Grade 6">Grade 6</option>
+                <option value="Grade 7">Grade 7</option>
+                <option value="Grade 8">Grade 8</option>
+                <option value="Grade 9">Grade 9</option>
+                <option value="Grade 10">Grade 10</option>
                 <option value="Class 1">Class 1</option>
                 <option value="Class 2">Class 2</option>
                 <option value="Class 3">Class 3</option>
@@ -229,10 +290,21 @@ export const StudentDatabaseView: React.FC<StudentDatabaseViewProps> = ({
                 <option value="Class 9">Class 9</option>
                 <option value="Class 10">Class 10</option>
               </select>
+
+              {/* Category Filter */}
+              <select
+                value={selectedCategory}
+                onChange={(e) => setSelectedCategory(e.target.value)}
+                className="text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-medium text-slate-800"
+              >
+                <option value="all">All Categories</option>
+                <option value="Regular">Regular Students</option>
+                <option value="Orphanage">Orphanage (Ashiana)</option>
+              </select>
             </div>
 
-            <div className="text-xs text-slate-500">
-              Total Students: <span className="font-bold text-slate-800">{total}</span>
+            <div className="text-xs text-slate-500 shrink-0">
+              Showing: <span className="font-bold text-slate-800">{filteredStudents.length}</span> of {total}
             </div>
           </div>
         }
@@ -247,136 +319,178 @@ export const StudentDatabaseView: React.FC<StudentDatabaseViewProps> = ({
         }
       >
         {/* Database Table */}
-        <table className="w-full text-left text-xs text-slate-700 min-w-[700px]">
-            <thead className="bg-slate-50 text-[11px] font-bold text-slate-500 uppercase tracking-wider border-b border-slate-200">
+        <table className="w-full text-left text-xs text-slate-700 min-w-[750px]">
+          <thead className="bg-slate-50 text-[11px] font-bold text-slate-500 uppercase tracking-wider border-b border-slate-200">
+            <tr>
+              <th className="py-3 px-3 w-10 text-center">
+                <input
+                  type="checkbox"
+                  checked={allSelected}
+                  onChange={(e) => handleSelectAll(e.target.checked)}
+                  className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                />
+              </th>
+              <th className="py-3 px-3">GR Number</th>
+              <th className="py-3 px-4">Student Full Name</th>
+              <th className="py-3 px-4">Father Name</th>
+              <th className="py-3 px-3">Class / Grade</th>
+              <th className="py-3 px-3">Category</th>
+              <th className="py-3 px-3 text-right">Monthly Fee</th>
+              <th className="py-3 px-3 text-center">Status</th>
+              <th className="py-3 px-3">
+                {activeTab === "left" ? "Left Date" : "Admission Date"}
+              </th>
+              <th className="py-3 px-4 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {loading ? (
               <tr>
-                <th className="py-3 px-3 w-10 text-center">
-                  <input
-                    type="checkbox"
-                    checked={allSelected}
-                    onChange={(e) => handleSelectAll(e.target.checked)}
-                    className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
-                  />
-                </th>
-                <th className="py-3 px-3">GR Number</th>
-                <th className="py-3 px-4">Student Name</th>
-                <th className="py-3 px-4">Father Name</th>
-                <th className="py-3 px-3">Class</th>
-                <th className="py-3 px-3">Sec</th>
-                <th className="py-3 px-3">Category</th>
-                <th className="py-3 px-3">Fee Status</th>
-                <th className="py-3 px-3">Enrollment</th>
-                <th className="py-3 px-3">Admission</th>
-                <th className="py-3 px-4 text-right">Actions</th>
+                <td colSpan={10} className="py-12 text-center text-slate-400">
+                  <div className="inline-flex items-center gap-2">
+                    <span className="w-4 h-4 rounded-full border-2 border-emerald-500 border-t-transparent animate-spin" />
+                    Loading student records...
+                  </div>
+                </td>
               </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {loading ? (
-                <tr>
-                  <td colSpan={11} className="py-12 text-center text-slate-400">
-                    <div className="inline-flex items-center gap-2">
-                      <span className="w-4 h-4 rounded-full border-2 border-emerald-500 border-t-transparent animate-spin" />
-                      Loading student records...
-                    </div>
-                  </td>
-                </tr>
-              ) : filteredStudents.length === 0 ? (
-                <tr>
-                  <td colSpan={11} className="py-12 text-center text-slate-400">
-                    No student records found matching the filter.
-                  </td>
-                </tr>
-              ) : (
-                filteredStudents.map((s) => {
-                  const isSelected = selectedIds.includes(s._id);
-                  return (
-                    <tr
-                      key={s._id}
-                      className={`hover:bg-slate-50/80 transition-colors ${
-                        isSelected ? "bg-emerald-50/40" : ""
-                      }`}
-                    >
-                      <td className="py-3 px-3 text-center">
-                        <input
-                          type="checkbox"
-                          checked={isSelected}
-                          onChange={(e) => handleSelectRow(s._id, e.target.checked)}
-                          className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
-                        />
-                      </td>
-                      <td className="py-3 px-3 font-mono font-bold text-slate-900">{s.gr_number}</td>
-                      <td className="py-3 px-4 font-semibold text-slate-900">{s.student_name}</td>
-                      <td className="py-3 px-4 text-slate-700">{s.father_name}</td>
-                      <td className="py-3 px-3 font-medium text-emerald-800">{s.class_name}</td>
-                      <td className="py-3 px-3 text-slate-600">{s.section || "A"}</td>
-                      <td className="py-3 px-3">
-                        <span
-                          className={`capitalize px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                            s.student_type?.toLowerCase() === "orphanage"
-                              ? "bg-teal-100 text-teal-800"
-                              : "bg-slate-100 text-slate-700"
-                          }`}
-                        >
-                          {s.student_type}
-                        </span>
-                      </td>
-                      <td className="py-3 px-3">
-                        {s.fee_exempt ? (
-                          <span className="text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded text-[10px] border border-emerald-200">
-                            Exempted
-                          </span>
-                        ) : (
-                          <span className="text-slate-500 text-[10px]">Standard Fee</span>
-                        )}
-                      </td>
-                      <td className="py-3 px-3">
-                        <span
-                          className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold ${
-                            s.status === "active"
-                              ? "bg-emerald-50 text-emerald-700"
-                              : "bg-slate-100 text-slate-600"
-                          }`}
-                        >
-                          {s.status}
-                        </span>
-                      </td>
-                      <td className="py-3 px-3 font-mono text-slate-500 text-[11px]">
-                        {s.admission_date
-                          ? new Date(s.admission_date).toISOString().split("T")[0]
-                          : "—"}
-                      </td>
-                      <td className="py-3 px-4 text-right">
-                        <div className="inline-flex items-center gap-1.5">
-                          <button
-                            onClick={() => onEditStudent(s)}
-                            title="Edit Student"
-                            className="p-1 text-slate-500 hover:text-emerald-700 hover:bg-slate-100 rounded-md transition-colors cursor-pointer"
-                          >
-                            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                            </svg>
-                          </button>
+            ) : filteredStudents.length === 0 ? (
+              <tr>
+                <td colSpan={10} className="py-12 text-center text-slate-400">
+                  No {activeTab === "active" ? "active" : "left/archived"} student records found matching the filter.
+                </td>
+              </tr>
+            ) : (
+              filteredStudents.map((s) => {
+                const isSelected = selectedIds.includes(s._id);
+                const isLeft = String(s.status).toLowerCase() === "left";
+                const isOrphanage = s.student_type?.toLowerCase() === "orphanage" || s.fee_exempt;
+                const feeDisplay = isOrphanage ? 0 : (s.monthly_fee ?? 0);
 
+                return (
+                  <tr
+                    key={s._id}
+                    className={`hover:bg-slate-50/80 transition-colors ${
+                      isSelected ? "bg-emerald-50/40" : ""
+                    }`}
+                  >
+                    <td className="py-3 px-3 text-center">
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        onChange={(e) => handleSelectRow(s._id, e.target.checked)}
+                        className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                      />
+                    </td>
+                    <td className="py-3 px-3 font-mono font-bold text-slate-900">{s.gr_number}</td>
+                    <td className="py-3 px-4 font-semibold text-slate-900">{s.student_name}</td>
+                    <td className="py-3 px-4 text-slate-700">{s.father_name}</td>
+                    <td className="py-3 px-3 font-medium text-emerald-800">{s.class_name}</td>
+                    <td className="py-3 px-3">
+                      <span
+                        className={`capitalize px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          isOrphanage
+                            ? "bg-teal-100 text-teal-800"
+                            : "bg-slate-100 text-slate-700"
+                        }`}
+                      >
+                        {isOrphanage ? "Orphanage (Ashiana)" : "Regular"}
+                      </span>
+                    </td>
+                    <td className="py-3 px-3 text-right font-mono font-bold">
+                      {isOrphanage ? (
+                        <span className="text-emerald-700 text-[10px] bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                          PKR 0 (Free)
+                        </span>
+                      ) : (
+                        <span className="text-slate-900">PKR {feeDisplay.toLocaleString()}</span>
+                      )}
+                    </td>
+                    <td className="py-3 px-3 text-center">
+                      <span
+                        className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold ${
+                          isLeft
+                            ? "bg-rose-100 text-rose-800"
+                            : "bg-emerald-100 text-emerald-800"
+                        }`}
+                      >
+                        {isLeft ? "Left" : "Active"}
+                      </span>
+                    </td>
+                    <td className="py-3 px-3 font-mono text-slate-500 text-[11px]">
+                      {activeTab === "left" && s.left_date
+                        ? new Date(s.left_date).toISOString().split("T")[0]
+                        : s.admission_date
+                        ? new Date(s.admission_date).toISOString().split("T")[0]
+                        : "—"}
+                    </td>
+                    <td className="py-3 px-4 text-right">
+                      <div className="inline-flex items-center gap-1.5">
+                        {/* View Ledger Action (Section 5 View 3) */}
+                        <button
+                          onClick={() => onViewLedger(s.gr_number)}
+                          title="View Student Fee Ledger"
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[11px] font-semibold transition-all cursor-pointer"
+                        >
+                          <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                          </svg>
+                          <span>Ledger</span>
+                        </button>
+
+                        {/* Lifecycle Status Toggle (Rule 7: Active vs. Left) */}
+                        {isLeft ? (
                           <button
-                            onClick={() => onDeleteStudent(s._id, s.student_name, s.gr_number)}
-                            disabled={deletingId === s._id}
-                            title="Delete Student Record"
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-semibold transition-all cursor-pointer disabled:opacity-50"
+                            onClick={() => onToggleStatus(s, "Active")}
+                            title="Reactivate Student to Active Status"
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition-all shadow-2xs cursor-pointer"
                           >
                             <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                             </svg>
-                            {deletingId === s._id ? "..." : "Delete"}
+                            <span>Reactivate</span>
                           </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </ResponsiveTableContainer>
+                        ) : (
+                          <button
+                            onClick={() => onToggleStatus(s, "Left")}
+                            title="Mark Student as Left (Archive)"
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-700 border border-slate-200 hover:border-rose-200 text-[11px] font-semibold transition-all cursor-pointer"
+                          >
+                            <span>Mark Left</span>
+                          </button>
+                        )}
+
+                        {/* Edit Student */}
+                        <button
+                          onClick={() => onEditStudent(s)}
+                          title="Edit Student"
+                          className="p-1 text-slate-500 hover:text-emerald-700 hover:bg-slate-100 rounded-md transition-colors cursor-pointer"
+                        >
+                          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                          </svg>
+                        </button>
+
+                        {/* Delete Student */}
+                        <button
+                          onClick={() => onDeleteStudent(s._id, s.student_name, s.gr_number)}
+                          disabled={deletingId === s._id}
+                          title="Delete Student Record"
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-semibold transition-all cursor-pointer disabled:opacity-50"
+                        >
+                          <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                          </svg>
+                          {deletingId === s._id ? "..." : "Delete"}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </ResponsiveTableContainer>
     </div>
   );
 };

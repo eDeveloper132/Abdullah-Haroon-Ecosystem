@@ -20,6 +20,7 @@ interface VoucherTableProps {
   onDeleteVoucher?: (id: string, voucherNo: string, studentName: string) => void;
   onBatchDeleteVouchers?: (ids: string[]) => void;
   onViewReceipt?: (voucher: FeeVoucherRecord) => void;
+  onViewLedger?: (grNumber: string) => void;
 }
 
 export const VoucherTable: React.FC<VoucherTableProps> = ({
@@ -35,6 +36,7 @@ export const VoucherTable: React.FC<VoucherTableProps> = ({
   onDeleteVoucher,
   onBatchDeleteVouchers,
   onViewReceipt,
+  onViewLedger,
 }) => {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
@@ -77,15 +79,15 @@ export const VoucherTable: React.FC<VoucherTableProps> = ({
       "Student Name": v.student_name,
       "Father Name": v.father_name,
       Class: v.class_name,
-      Section: v.section || "A",
       "Billing Month": v.billing_month,
-      "Base Fee (PKR)": v.base_fee,
-      "Arrears (PKR)": v.arrears_amount,
-      "Payable Before Due (PKR)": v.total_payable_before_due,
-      "Late Fee Applied (PKR)": v.late_fee_applied || 0,
+      "Monthly Fee (PKR)": v.monthly_fee ?? v.base_fee,
+      "Previous Arrears (PKR)": v.previous_arrears ?? v.arrears_amount,
+      "Total Payable (PKR)": v.total_payable ?? v.total_payable_before_due,
+      "Amount Paid (PKR)": v.amount_paid ?? (v.payment_status === "Paid" ? (v.total_payable ?? v.total_payable_before_due) : 0),
+      "Balance Remaining (PKR)": v.balance_remaining ?? (v.payment_status === "Paid" ? 0 : (v.total_payable ?? v.total_payable_before_due)),
       Status: v.payment_status,
       "Paid Date": v.paid_date ? new Date(v.paid_date).toISOString().split("T")[0] : "",
-      "Collected By": v.collected_by || "",
+      "Staff Attribution": v.recorded_by_name ? `${v.recorded_by_name} (${v.recorded_by_user_id || "Staff"})` : (v.collected_by || ""),
     }));
 
     const worksheet = XLSX.utils.json_to_sheet(exportData);
@@ -152,7 +154,7 @@ export const VoucherTable: React.FC<VoucherTableProps> = ({
           )
         }
       >
-        <table className="w-full text-left text-xs text-slate-700 min-w-[850px]">
+        <table className="w-full text-left text-xs text-slate-700 min-w-[1000px]">
             <thead className="bg-slate-50 text-[11px] font-bold text-slate-500 uppercase tracking-wider border-b border-slate-200">
               <tr>
                 <th className="py-3 px-3 w-10 text-center">
@@ -163,15 +165,17 @@ export const VoucherTable: React.FC<VoucherTableProps> = ({
                     className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
                   />
                 </th>
-                <th className="py-3 px-3">Voucher No</th>
-                <th className="py-3 px-3">Receipt No</th>
-                <th className="py-3 px-3">GR No</th>
-                <th className="py-3 px-3">Student Name</th>
-                <th className="py-3 px-3">Class - Sec</th>
+                <th className="py-3 px-3">Voucher #</th>
+                <th className="py-3 px-3">Receipt #</th>
+                <th className="py-3 px-3">GR #</th>
+                <th className="py-3 px-3">Student & Father</th>
+                <th className="py-3 px-3">Class</th>
                 <th className="py-3 px-3">Month</th>
-                <th className="py-3 px-3">Base Fee</th>
+                <th className="py-3 px-3">Monthly Fee</th>
                 <th className="py-3 px-3">Arrears</th>
-                <th className="py-3 px-3">Payable (Due)</th>
+                <th className="py-3 px-3">Payable</th>
+                <th className="py-3 px-3">Paid</th>
+                <th className="py-3 px-3">Balance</th>
                 <th className="py-3 px-3">Status</th>
                 <th className="py-3 px-3 text-right">Actions</th>
               </tr>
@@ -179,7 +183,7 @@ export const VoucherTable: React.FC<VoucherTableProps> = ({
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan={12} className="py-12 text-center text-slate-400">
+                  <td colSpan={14} className="py-12 text-center text-slate-400">
                     <div className="inline-flex items-center gap-2">
                       <span className="w-4 h-4 rounded-full border-2 border-emerald-500 border-t-transparent animate-spin" />
                       Loading monthly billing vouchers...
@@ -188,13 +192,19 @@ export const VoucherTable: React.FC<VoucherTableProps> = ({
                 </tr>
               ) : vouchers.length === 0 ? (
                 <tr>
-                  <td colSpan={12} className="py-12 text-center text-slate-400">
+                  <td colSpan={14} className="py-12 text-center text-slate-400">
                     No fee vouchers found for this filter. Click &quot;One-Click Bulk Generate&quot; or &quot;Issue Single Voucher&quot;.
                   </td>
                 </tr>
               ) : (
                 vouchers.map((v) => {
                   const isSelected = selectedIds.includes(v._id);
+                  const monthlyFee = v.monthly_fee ?? v.base_fee ?? 0;
+                  const prevArrears = v.previous_arrears ?? v.arrears_amount ?? 0;
+                  const totalPayable = v.payment_status === "Exempt" ? 0 : (v.total_payable ?? v.total_payable_before_due ?? (monthlyFee + prevArrears));
+                  const amtPaid = v.amount_paid ?? (v.payment_status === "Paid" ? totalPayable : 0);
+                  const balRemaining = v.balance_remaining ?? (v.payment_status === "Paid" ? 0 : totalPayable - amtPaid);
+
                   return (
                     <tr
                       key={v._id}
@@ -229,28 +239,34 @@ export const VoucherTable: React.FC<VoucherTableProps> = ({
                         <div className="text-[10px] text-slate-400 font-normal">s/o {v.father_name}</div>
                       </td>
                       <td className="py-2.5 px-3 font-medium text-emerald-800">
-                        {v.class_name} - {v.section || "A"}
+                        {v.class_name}
                       </td>
                       <td className="py-2.5 px-3 font-mono text-slate-600">{v.billing_month}</td>
                       <td className="py-2.5 px-3 font-mono">
-                        {v.payment_status === "Exempt" ? "Exempt" : formatCurrency(v.base_fee)}
+                        {v.payment_status === "Exempt" ? "Exempt" : formatCurrency(monthlyFee)}
                       </td>
                       <td className="py-2.5 px-3 font-mono text-rose-600">
-                        {v.arrears_amount > 0 ? formatCurrency(v.arrears_amount) : "0"}
+                        {prevArrears > 0 ? formatCurrency(prevArrears) : "0"}
                       </td>
                       <td className="py-2.5 px-3 font-mono font-bold text-slate-900">
-                        {v.payment_status === "Exempt"
-                          ? "Rs. 0"
-                          : formatCurrency(v.total_payable_before_due)}
+                        {v.payment_status === "Exempt" ? "Rs. 0" : formatCurrency(totalPayable)}
+                      </td>
+                      <td className="py-2.5 px-3 font-mono text-emerald-700 font-semibold">
+                        {amtPaid > 0 ? formatCurrency(amtPaid) : "—"}
+                      </td>
+                      <td className="py-2.5 px-3 font-mono font-bold text-rose-700">
+                        {balRemaining > 0 ? formatCurrency(balRemaining) : (v.payment_status === "Paid" ? "Rs. 0" : "—")}
                       </td>
                       <td className="py-2.5 px-3">
                         <span
                           className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
                             v.payment_status === "Paid"
-                              ? "bg-emerald-100 text-emerald-800"
+                              ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
+                              : v.payment_status === "Partial"
+                              ? "bg-amber-100 text-amber-800 border border-amber-200"
                               : v.payment_status === "Exempt"
-                              ? "bg-purple-100 text-purple-800"
-                              : "bg-amber-100 text-amber-800"
+                              ? "bg-purple-100 text-purple-800 border border-purple-200"
+                              : "bg-rose-100 text-rose-800 border border-rose-200"
                           }`}
                         >
                           {v.payment_status}
@@ -268,13 +284,25 @@ export const VoucherTable: React.FC<VoucherTableProps> = ({
                             </svg>
                           </button>
 
-                          {v.payment_status === "Unpaid" && (
+                          {(v.payment_status === "Unpaid" || v.payment_status === "Partial") && (
                             <button
                               onClick={() => onSelectVoucherForCollect(v)}
-                              title="Collect Fee & Issue Receipt"
+                              title="Collect Fee & Issue Official Receipt"
                               className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-[11px] transition-all cursor-pointer shadow-2xs"
                             >
                               Collect
+                            </button>
+                          )}
+
+                          {onViewLedger && (
+                            <button
+                              onClick={() => onViewLedger(v.gr_number)}
+                              title="View Student Full Fee Ledger"
+                              className="p-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition-all cursor-pointer"
+                            >
+                              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                              </svg>
                             </button>
                           )}
 
