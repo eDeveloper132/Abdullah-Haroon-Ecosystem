@@ -6,6 +6,9 @@ import uploadDataRouter from "./routes/data.route.js";
 import uploadFeeRouter from "./routes/fee.route.js";
 import voucherRouter from "./routes/voucher.route.js";
 import auditRouter from "./routes/audit.route.js";
+import teacherRouter from "./routes/teacher.route.js";
+import attendanceRouter from "./routes/attendance.route.js";
+import accountRouter from "./routes/account.route.js";
 import dotenv from "dotenv";
 import { connectDB } from "./db/mongoose.js";
 const app = express();
@@ -25,6 +28,12 @@ app.use("/api/fee", uploadFeeRouter);
 app.use("/api/vouchers", voucherRouter);
 // System Audit Trail & Security routes
 app.use("/api/audit", auditRouter);
+// Teacher Record System routes
+app.use("/api/teachers", teacherRouter);
+// Daily & Monthly Attendance routes
+app.use("/api/attendance", attendanceRouter);
+// Account Management & Ledger routes (Salaries, Dues, Expenses)
+app.use("/api/accounts", accountRouter);
 const PORT = process.env.PORT || 3500;
 if (!process.env.VERCEL) {
     app.listen(PORT, () => {

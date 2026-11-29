@@ -183,6 +183,33 @@ export const Footer = () => {
                   Audit Trail & Verification
                 </Link>
               </li>
+              <li>
+                <Link
+                  href="/teachers"
+                  className="hover:text-teal-700 transition-colors flex items-center gap-1.5 font-semibold text-slate-800"
+                >
+                  <span className="text-teal-500 font-bold">›</span>
+                  Teacher & Faculty Records
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/attendance"
+                  className="hover:text-blue-700 transition-colors flex items-center gap-1.5 font-semibold text-slate-800"
+                >
+                  <span className="text-blue-500 font-bold">›</span>
+                  Teacher Daily Attendance
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/accounts"
+                  className="hover:text-emerald-700 transition-colors flex items-center gap-1.5 font-semibold text-slate-800"
+                >
+                  <span className="text-emerald-500 font-bold">›</span>
+                  Accounts, Payroll & Dues
+                </Link>
+              </li>
             </ul>
           </div>
         </div>

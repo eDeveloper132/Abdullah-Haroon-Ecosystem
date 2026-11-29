@@ -18,6 +18,9 @@ export const Navbar = () => {
   const isStudentActive = pathname.startsWith("/students") || pathname === "/upload";
   const isFeeActive = pathname.startsWith("/fees") || pathname === "/fee-upload";
   const isVoucherActive = pathname.startsWith("/vouchers");
+  const isTeacherActive = pathname.startsWith("/teachers");
+  const isAttendanceActive = pathname.startsWith("/attendance");
+  const isAccountActive = pathname.startsWith("/accounts");
   const isAuditActive = pathname.startsWith("/audit");
   const isDashboardActive = pathname === "/";
 
@@ -180,7 +183,52 @@ export const Navbar = () => {
               <svg className="w-4 h-4 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
               </svg>
-              <span>Vouchers & Billing</span>
+              <span>Vouchers</span>
+            </Link>
+
+            {/* Teachers Link */}
+            <Link
+              href="/teachers"
+              className={`px-3 py-2 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 ${
+                isTeacherActive
+                  ? "bg-teal-50 text-teal-800 border border-teal-200 shadow-xs"
+                  : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+              }`}
+            >
+              <svg className="w-4 h-4 text-teal-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+              </svg>
+              <span>Teachers</span>
+            </Link>
+
+            {/* Attendance Link */}
+            <Link
+              href="/attendance"
+              className={`px-3 py-2 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 ${
+                isAttendanceActive
+                  ? "bg-blue-50 text-blue-800 border border-blue-200 shadow-xs"
+                  : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+              }`}
+            >
+              <svg className="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+              </svg>
+              <span>Attendance</span>
+            </Link>
+
+            {/* Accounts & Salaries Link */}
+            <Link
+              href="/accounts"
+              className={`px-3 py-2 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 ${
+                isAccountActive
+                  ? "bg-emerald-50 text-emerald-800 border border-emerald-200 shadow-xs"
+                  : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+              }`}
+            >
+              <svg className="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              <span>Accounts</span>
             </Link>
 
             {/* Audit Trail Link */}
@@ -195,7 +243,7 @@ export const Navbar = () => {
               <svg className="w-4 h-4 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
               </svg>
-              <span>Audit Trail</span>
+              <span>Audit</span>
             </Link>
           </nav>
 
@@ -356,6 +404,54 @@ export const Navbar = () => {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
               </svg>
               <span>Vouchers & Billing Portal</span>
+            </Link>
+
+            {/* Teachers Link */}
+            <Link
+              href="/teachers"
+              onClick={() => setMobileMenuOpen(false)}
+              className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-bold transition-all ${
+                isTeacherActive
+                  ? "bg-teal-600 text-white shadow-xs"
+                  : "text-slate-800 hover:bg-slate-100"
+              }`}
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+              </svg>
+              <span>Teacher Records & Faculty</span>
+            </Link>
+
+            {/* Attendance Link */}
+            <Link
+              href="/attendance"
+              onClick={() => setMobileMenuOpen(false)}
+              className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-bold transition-all ${
+                isAttendanceActive
+                  ? "bg-blue-600 text-white shadow-xs"
+                  : "text-slate-800 hover:bg-slate-100"
+              }`}
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+              </svg>
+              <span>Teacher Daily Attendance</span>
+            </Link>
+
+            {/* Accounts Link */}
+            <Link
+              href="/accounts"
+              onClick={() => setMobileMenuOpen(false)}
+              className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-bold transition-all ${
+                isAccountActive
+                  ? "bg-emerald-600 text-white shadow-xs"
+                  : "text-slate-800 hover:bg-slate-100"
+              }`}
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              <span>Accounts, Salaries & Dues</span>
             </Link>
 
             {/* Audit Trail Link */}
