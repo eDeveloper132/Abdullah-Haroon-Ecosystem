@@ -40,6 +40,7 @@ export default function VouchersPage() {
   const [vouchers, setVouchers] = useState<FeeVoucherRecord[]>([]);
   const [totalCount, setTotalCount] = useState<number>(0);
   const [page, setPage] = useState<number>(1);
+  const [pageSize, setPageSize] = useState<number>(10);
   const [totalPages, setTotalPages] = useState<number>(1);
   const [stats, setStats] = useState<VoucherStatsData | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
@@ -68,15 +69,29 @@ export default function VouchersPage() {
   const [isCreateSingleModalOpen, setIsCreateSingleModalOpen] = useState<boolean>(false);
 
   useEffect(() => {
+    const isMobile = typeof window !== "undefined" && window.innerWidth < 640;
+    const initialSize = isMobile ? 5 : 10;
+    setPageSize(initialSize);
+
+    const handleResize = () => {
+      const mobile = window.innerWidth < 640;
+      const newSize = mobile ? 5 : 10;
+      setPageSize((prev) => (prev !== newSize ? newSize : prev));
+    };
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, []);
+
+  useEffect(() => {
     if (activeTab === "receipts") {
-      loadReceipts(1, searchQuery);
+      loadReceipts(1, searchQuery, pageSize);
     } else if (activeTab === "pending" || activeTab === "print-preview") {
-      loadVouchers(1, searchQuery);
+      loadVouchers(1, searchQuery, pageSize);
     }
     loadStats();
-  }, [billingMonth, selectedClass, selectedStatus, activeTab]);
+  }, [billingMonth, selectedClass, selectedStatus, activeTab, pageSize]);
 
-  const loadVouchers = async (targetPage: number = 1, query: string = searchQuery) => {
+  const loadVouchers = async (targetPage: number = 1, query: string = searchQuery, limit: number = pageSize) => {
     setLoading(true);
     const res = await getVouchersApi({
       billingMonth,
@@ -84,30 +99,30 @@ export default function VouchersPage() {
       status: selectedStatus,
       q: query,
       page: targetPage,
-      limit: 25,
+      limit,
     });
     if (res.success) {
       setVouchers(res.data);
       setTotalCount(res.total || res.data.length);
       setPage(res.page || targetPage);
-      setTotalPages(res.totalPages || Math.ceil((res.total || 1) / 25) || 1);
+      setTotalPages(res.totalPages || Math.ceil((res.total || 1) / limit) || 1);
     }
     setLoading(false);
   };
 
-  const loadReceipts = async (targetPage: number = 1, query: string = searchQuery) => {
+  const loadReceipts = async (targetPage: number = 1, query: string = searchQuery, limit: number = pageSize) => {
     setReceiptsLoading(true);
     const res = await getReceiptsApi({
       billingMonth,
       q: query,
       page: targetPage,
-      limit: 25,
+      limit,
     });
     if (res.success) {
       setReceipts(res.data);
       setReceiptsTotal(res.total || res.data.length);
       setReceiptsPage(res.page || targetPage);
-      setReceiptsTotalPages(res.totalPages || 1);
+      setReceiptsTotalPages(res.totalPages || Math.ceil((res.total || 1) / limit) || 1);
     }
     setReceiptsLoading(false);
   };

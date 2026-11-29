@@ -17,6 +17,7 @@ export default function FeesRecordsPage() {
   const [feeList, setFeeList] = useState<FeeStructureRecord[]>([]);
   const [total, setTotal] = useState<number>(0);
   const [page, setPage] = useState<number>(1);
+  const [pageSize, setPageSize] = useState<number>(10);
   const [search, setSearch] = useState<string>("");
   const [loading, setLoading] = useState<boolean>(true);
   const [stats, setStats] = useState<FeeStatsData | null>(null);
@@ -27,8 +28,25 @@ export default function FeesRecordsPage() {
   const [selectedFeeToEdit, setSelectedFeeToEdit] = useState<FeeStructureRecord | null>(null);
 
   useEffect(() => {
-    fetchFeeList(1, search);
+    const isMobile = typeof window !== "undefined" && window.innerWidth < 640;
+    const initialSize = isMobile ? 5 : 10;
+    setPageSize(initialSize);
+    fetchFeeList(1, search, initialSize);
     fetchFeeStats();
+
+    const handleResize = () => {
+      const mobile = window.innerWidth < 640;
+      const newSize = mobile ? 5 : 10;
+      setPageSize((prev) => {
+        if (prev !== newSize) {
+          fetchFeeList(1, search, newSize);
+          return newSize;
+        }
+        return prev;
+      });
+    };
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
   }, []);
 
   const fetchFeeStats = async () => {
@@ -38,9 +56,9 @@ export default function FeesRecordsPage() {
     }
   };
 
-  const fetchFeeList = async (targetPage: number = 1, q: string = search) => {
+  const fetchFeeList = async (targetPage: number = 1, q: string = search, limit: number = pageSize) => {
     setLoading(true);
-    const res = await getFeeStructuresApi({ page: targetPage, limit: 20, q });
+    const res = await getFeeStructuresApi({ page: targetPage, limit, q });
     if (res.success) {
       setFeeList(res.data);
       setTotal(res.total ?? 0);
@@ -111,7 +129,7 @@ export default function FeesRecordsPage() {
         feeList={feeList}
         total={total}
         page={page}
-        totalPages={Math.ceil(total / 20) || 1}
+        totalPages={Math.ceil(total / pageSize) || 1}
         loading={loading}
         search={search}
         stats={stats}

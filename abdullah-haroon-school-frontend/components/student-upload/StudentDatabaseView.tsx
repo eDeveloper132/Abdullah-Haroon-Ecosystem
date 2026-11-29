@@ -5,6 +5,7 @@ import * as XLSX from "xlsx";
 import type { StudentRecord, StudentStatsData } from "../../types/student";
 import { ResponsiveTableContainer } from "../common/ResponsiveTableContainer";
 import { PaginationControls } from "../common/PaginationControls";
+import { MobileTableDrawer } from "../common/MobileTableDrawer";
 
 interface StudentDatabaseViewProps {
   students: StudentRecord[];
@@ -50,6 +51,7 @@ export const StudentDatabaseView: React.FC<StudentDatabaseViewProps> = ({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [selectedClass, setSelectedClass] = useState<string>("all");
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
+  const [drawerStudent, setDrawerStudent] = useState<StudentRecord | null>(null);
 
   const filteredStudents = students.filter((s) => {
     if (selectedClass !== "all" && s.class_name.toLowerCase() !== selectedClass.toLowerCase()) {
@@ -425,11 +427,24 @@ export const StudentDatabaseView: React.FC<StudentDatabaseViewProps> = ({
                     </td>
                     <td className="py-3 px-4 text-right">
                       <div className="inline-flex items-center gap-1.5">
+                        {/* Mobile Drawer Trigger Button */}
+                        <button
+                          onClick={() => setDrawerStudent(s)}
+                          title="View Details in Mobile Drawer"
+                          className="sm:hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-bold transition-all cursor-pointer"
+                        >
+                          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6h16M4 12h16m-7 6h7" />
+                          </svg>
+                          <span>Details</span>
+                        </button>
+
+                        {/* Desktop Actions */}
                         {/* View Ledger Action (Section 5 View 3) */}
                         <button
                           onClick={() => onViewLedger(s.gr_number)}
                           title="View Student Fee Ledger"
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[11px] font-semibold transition-all cursor-pointer"
+                          className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[11px] font-semibold transition-all cursor-pointer"
                         >
                           <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
@@ -442,7 +457,7 @@ export const StudentDatabaseView: React.FC<StudentDatabaseViewProps> = ({
                           <button
                             onClick={() => onToggleStatus(s, "Active")}
                             title="Reactivate Student to Active Status"
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition-all shadow-2xs cursor-pointer"
+                            className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition-all shadow-2xs cursor-pointer"
                           >
                             <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
@@ -453,7 +468,7 @@ export const StudentDatabaseView: React.FC<StudentDatabaseViewProps> = ({
                           <button
                             onClick={() => onToggleStatus(s, "Left")}
                             title="Mark Student as Left (Archive)"
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-700 border border-slate-200 hover:border-rose-200 text-[11px] font-semibold transition-all cursor-pointer"
+                            className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-700 border border-slate-200 hover:border-rose-200 text-[11px] font-semibold transition-all cursor-pointer"
                           >
                             <span>Mark Left</span>
                           </button>
@@ -463,7 +478,7 @@ export const StudentDatabaseView: React.FC<StudentDatabaseViewProps> = ({
                         <button
                           onClick={() => onEditStudent(s)}
                           title="Edit Student"
-                          className="p-1 text-slate-500 hover:text-emerald-700 hover:bg-slate-100 rounded-md transition-colors cursor-pointer"
+                          className="hidden sm:inline-flex p-1 text-slate-500 hover:text-emerald-700 hover:bg-slate-100 rounded-md transition-colors cursor-pointer"
                         >
                           <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
@@ -475,7 +490,7 @@ export const StudentDatabaseView: React.FC<StudentDatabaseViewProps> = ({
                           onClick={() => onDeleteStudent(s._id, s.student_name, s.gr_number)}
                           disabled={deletingId === s._id}
                           title="Delete Student Record"
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-semibold transition-all cursor-pointer disabled:opacity-50"
+                          className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-semibold transition-all cursor-pointer disabled:opacity-50"
                         >
                           <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
@@ -491,6 +506,151 @@ export const StudentDatabaseView: React.FC<StudentDatabaseViewProps> = ({
           </tbody>
         </table>
       </ResponsiveTableContainer>
+
+      {/* Mobile Drawer for Student Record */}
+      <MobileTableDrawer
+        isOpen={Boolean(drawerStudent)}
+        onClose={() => setDrawerStudent(null)}
+        title={drawerStudent?.student_name || "Student Details"}
+        subtitle={drawerStudent ? `GR #${drawerStudent.gr_number} • ${drawerStudent.class_name}` : undefined}
+        badge={
+          drawerStudent && (
+            <span
+              className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                String(drawerStudent.status).toLowerCase() === "left"
+                  ? "bg-rose-100 text-rose-800 border border-rose-200"
+                  : "bg-emerald-100 text-emerald-800 border border-emerald-200"
+              }`}
+            >
+              {String(drawerStudent.status).toLowerCase() === "left" ? "Left" : "Active"}
+            </span>
+          )
+        }
+        actions={
+          drawerStudent && (
+            <div className="w-full grid grid-cols-2 gap-2">
+              <button
+                onClick={() => {
+                  const gr = drawerStudent.gr_number;
+                  setDrawerStudent(null);
+                  onViewLedger(gr);
+                }}
+                className="w-full px-3 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-xs active:scale-95"
+              >
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                </svg>
+                Fee Ledger
+              </button>
+
+              <button
+                onClick={() => {
+                  const s = drawerStudent;
+                  setDrawerStudent(null);
+                  onEditStudent(s);
+                }}
+                className="w-full px-3 py-2.5 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-xs active:scale-95"
+              >
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                </svg>
+                Edit Student
+              </button>
+
+              {String(drawerStudent.status).toLowerCase() === "left" ? (
+                <button
+                  onClick={() => {
+                    const s = drawerStudent;
+                    setDrawerStudent(null);
+                    onToggleStatus(s, "Active");
+                  }}
+                  className="w-full px-3 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-xs active:scale-95"
+                >
+                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                  </svg>
+                  Reactivate
+                </button>
+              ) : (
+                <button
+                  onClick={() => {
+                    const s = drawerStudent;
+                    setDrawerStudent(null);
+                    onToggleStatus(s, "Left");
+                  }}
+                  className="w-full px-3 py-2.5 bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-700 border border-slate-200 hover:border-rose-200 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer active:scale-95"
+                >
+                  Mark as Left
+                </button>
+              )}
+
+              <button
+                onClick={() => {
+                  const s = drawerStudent;
+                  setDrawerStudent(null);
+                  onDeleteStudent(s._id, s.student_name, s.gr_number);
+                }}
+                disabled={deletingId === drawerStudent._id}
+                className="w-full px-3 py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 active:scale-95"
+              >
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                </svg>
+                Delete Record
+              </button>
+            </div>
+          )
+        }
+      >
+        {drawerStudent && (
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
+                <span className="text-[10px] text-slate-500 font-semibold uppercase block">Father Name</span>
+                <span className="font-semibold text-slate-800">{drawerStudent.father_name}</span>
+              </div>
+              <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
+                <span className="text-[10px] text-slate-500 font-semibold uppercase block">Class / Grade</span>
+                <span className="font-bold text-emerald-800">{drawerStudent.class_name}</span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
+                <span className="text-[10px] text-slate-500 font-semibold uppercase block">Monthly Fee</span>
+                <span className="font-mono font-bold text-slate-900">
+                  {drawerStudent.student_type?.toLowerCase() === "orphanage"
+                    ? "Rs. 0 (Free)"
+                    : `PKR ${(drawerStudent.monthly_fee || 0).toLocaleString()}`}
+                </span>
+              </div>
+              <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
+                <span className="text-[10px] text-slate-500 font-semibold uppercase block">Category</span>
+                <span className="font-semibold text-slate-800">
+                  {drawerStudent.student_type?.toLowerCase() === "orphanage" ? "Orphanage (Ashiana)" : "Regular Student"}
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
+                <span className="text-[10px] text-slate-500 font-semibold uppercase block">Admission Date</span>
+                <span className="font-mono text-slate-700">
+                  {drawerStudent.admission_date ? new Date(drawerStudent.admission_date).toLocaleDateString() : "—"}
+                </span>
+              </div>
+              {drawerStudent.left_date && (
+                <div className="bg-rose-50 p-2.5 rounded-xl border border-rose-200/80">
+                  <span className="text-[10px] text-rose-600 font-semibold uppercase block">Left Date</span>
+                  <span className="font-mono text-rose-800 font-semibold">
+                    {new Date(drawerStudent.left_date).toLocaleDateString()}
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </MobileTableDrawer>
     </div>
   );
 };

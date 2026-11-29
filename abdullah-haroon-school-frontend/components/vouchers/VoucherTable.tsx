@@ -6,6 +6,7 @@ import type { FeeVoucherRecord } from "../../types/voucher";
 import { formatCurrency } from "../../utils/formatters";
 import { ResponsiveTableContainer } from "../common/ResponsiveTableContainer";
 import { PaginationControls } from "../common/PaginationControls";
+import { MobileTableDrawer } from "../common/MobileTableDrawer";
 
 interface VoucherTableProps {
   vouchers: FeeVoucherRecord[];
@@ -39,6 +40,7 @@ export const VoucherTable: React.FC<VoucherTableProps> = ({
   onViewLedger,
 }) => {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [drawerVoucher, setDrawerVoucher] = useState<FeeVoucherRecord | null>(null);
 
   const handleSelectAll = (checked: boolean) => {
     if (checked) {
@@ -274,10 +276,23 @@ export const VoucherTable: React.FC<VoucherTableProps> = ({
                       </td>
                       <td className="py-2.5 px-3 text-right">
                         <div className="inline-flex items-center gap-1.5">
+                          {/* Mobile Drawer Trigger */}
+                          <button
+                            onClick={() => setDrawerVoucher(v)}
+                            title="View Voucher Details in Mobile Drawer"
+                            className="sm:hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-bold transition-all cursor-pointer"
+                          >
+                            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6h16M4 12h16m-7 6h7" />
+                            </svg>
+                            <span>Details</span>
+                          </button>
+
+                          {/* Desktop Buttons */}
                           <button
                             onClick={() => onSelectVoucherForPrint(v)}
                             title="View & Print 3-Part Strip Voucher"
-                            className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition-all cursor-pointer"
+                            className="hidden sm:inline-flex p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition-all cursor-pointer"
                           >
                             <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
@@ -288,7 +303,7 @@ export const VoucherTable: React.FC<VoucherTableProps> = ({
                             <button
                               onClick={() => onSelectVoucherForCollect(v)}
                               title="Collect Fee & Issue Official Receipt"
-                              className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-[11px] transition-all cursor-pointer shadow-2xs"
+                              className="hidden sm:inline-flex px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-[11px] transition-all cursor-pointer shadow-2xs"
                             >
                               Collect
                             </button>
@@ -298,7 +313,7 @@ export const VoucherTable: React.FC<VoucherTableProps> = ({
                             <button
                               onClick={() => onViewLedger(v.gr_number)}
                               title="View Student Full Fee Ledger"
-                              className="p-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition-all cursor-pointer"
+                              className="hidden sm:inline-flex p-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition-all cursor-pointer"
                             >
                               <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
@@ -311,7 +326,7 @@ export const VoucherTable: React.FC<VoucherTableProps> = ({
                               onClick={() => onDeleteVoucher(v._id, v.voucher_no, v.student_name)}
                               disabled={deletingId === v._id}
                               title="Delete Voucher"
-                              className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition-all cursor-pointer disabled:opacity-50"
+                              className="hidden sm:inline-flex p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition-all cursor-pointer disabled:opacity-50"
                             >
                               <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
@@ -327,6 +342,204 @@ export const VoucherTable: React.FC<VoucherTableProps> = ({
             </tbody>
           </table>
       </ResponsiveTableContainer>
+
+      {/* Mobile Drawer for Fee Voucher */}
+      <MobileTableDrawer
+        isOpen={Boolean(drawerVoucher)}
+        onClose={() => setDrawerVoucher(null)}
+        title={drawerVoucher ? `Voucher #${drawerVoucher.voucher_no}` : "Voucher Details"}
+        subtitle={drawerVoucher ? `${drawerVoucher.student_name} • GR #${drawerVoucher.gr_number} • ${drawerVoucher.class_name}` : undefined}
+        badge={
+          drawerVoucher && (
+            <span
+              className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                drawerVoucher.payment_status === "Paid"
+                  ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
+                  : drawerVoucher.payment_status === "Partial"
+                  ? "bg-amber-100 text-amber-800 border border-amber-200"
+                  : drawerVoucher.payment_status === "Exempt"
+                  ? "bg-purple-100 text-purple-800 border border-purple-200"
+                  : "bg-rose-100 text-rose-800 border border-rose-200"
+              }`}
+            >
+              {drawerVoucher.payment_status}
+            </span>
+          )
+        }
+        actions={
+          drawerVoucher && (
+            <div className="w-full grid grid-cols-2 gap-2">
+              {(drawerVoucher.payment_status === "Unpaid" || drawerVoucher.payment_status === "Partial") && (
+                <button
+                  onClick={() => {
+                    const v = drawerVoucher;
+                    setDrawerVoucher(null);
+                    onSelectVoucherForCollect(v);
+                  }}
+                  className="w-full px-3 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-xs active:scale-95 col-span-2"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" />
+                  </svg>
+                  Collect Fee & Issue Receipt
+                </button>
+              )}
+
+              <button
+                onClick={() => {
+                  const v = drawerVoucher;
+                  setDrawerVoucher(null);
+                  onSelectVoucherForPrint(v);
+                }}
+                className="w-full px-3 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-xs active:scale-95"
+              >
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+                </svg>
+                Print 3-Part Strip
+              </button>
+
+              {onViewLedger && (
+                <button
+                  onClick={() => {
+                    const gr = drawerVoucher.gr_number;
+                    setDrawerVoucher(null);
+                    onViewLedger(gr);
+                  }}
+                  className="w-full px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-xs active:scale-95"
+                >
+                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                  </svg>
+                  Student Ledger
+                </button>
+              )}
+
+              {drawerVoucher.receipt_no && onViewReceipt && (
+                <button
+                  onClick={() => {
+                    const v = drawerVoucher;
+                    setDrawerVoucher(null);
+                    onViewReceipt(v);
+                  }}
+                  className="w-full px-3 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-xs active:scale-95"
+                >
+                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                  </svg>
+                  View Receipt
+                </button>
+              )}
+
+              {onDeleteVoucher && (
+                <button
+                  onClick={() => {
+                    const v = drawerVoucher;
+                    setDrawerVoucher(null);
+                    onDeleteVoucher(v._id, v.voucher_no, v.student_name);
+                  }}
+                  disabled={deletingId === drawerVoucher._id}
+                  className="w-full px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 active:scale-95"
+                >
+                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                  </svg>
+                  Delete Voucher
+                </button>
+              )}
+            </div>
+          )
+        }
+      >
+        {drawerVoucher && (
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
+                <span className="text-[10px] text-slate-500 font-semibold uppercase block">Billing Month</span>
+                <span className="font-bold text-slate-800">{drawerVoucher.billing_month}</span>
+              </div>
+              <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
+                <span className="text-[10px] text-slate-500 font-semibold uppercase block">Receipt Number</span>
+                <span className="font-mono font-bold text-emerald-800">
+                  {drawerVoucher.receipt_no || "—"}
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
+                <span className="text-[10px] text-slate-500 font-semibold uppercase block">Student Name</span>
+                <span className="font-bold text-slate-900">{drawerVoucher.student_name}</span>
+                <span className="text-[10px] text-slate-400 block font-normal">s/o {drawerVoucher.father_name}</span>
+              </div>
+              <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
+                <span className="text-[10px] text-slate-500 font-semibold uppercase block">Class</span>
+                <span className="font-bold text-emerald-800">{drawerVoucher.class_name}</span>
+              </div>
+            </div>
+
+            {/* Financial breakdown */}
+            <div className="bg-slate-50 p-3 rounded-2xl border border-slate-200/90 space-y-1.5 text-xs">
+              <div className="flex justify-between items-center text-slate-600">
+                <span>Monthly Fee:</span>
+                <span className="font-mono font-semibold">
+                  {drawerVoucher.payment_status === "Exempt"
+                    ? "Exempt (Rs. 0)"
+                    : formatCurrency(drawerVoucher.monthly_fee ?? drawerVoucher.base_fee)}
+                </span>
+              </div>
+              <div className="flex justify-between items-center text-rose-600">
+                <span>Previous Arrears:</span>
+                <span className="font-mono font-semibold">
+                  {formatCurrency(drawerVoucher.previous_arrears ?? drawerVoucher.arrears_amount ?? 0)}
+                </span>
+              </div>
+              <div className="flex justify-between items-center pt-1.5 border-t border-slate-200 font-bold text-slate-900 text-sm">
+                <span>Total Payable:</span>
+                <span className="font-mono text-emerald-700">
+                  {drawerVoucher.payment_status === "Exempt"
+                    ? "Rs. 0"
+                    : formatCurrency(drawerVoucher.total_payable ?? drawerVoucher.total_payable_before_due)}
+                </span>
+              </div>
+              <div className="flex justify-between items-center text-emerald-700 font-semibold">
+                <span>Amount Paid:</span>
+                <span className="font-mono">
+                  {formatCurrency(
+                    drawerVoucher.amount_paid ??
+                      (drawerVoucher.payment_status === "Paid"
+                        ? (drawerVoucher.total_payable ?? drawerVoucher.total_payable_before_due)
+                        : 0)
+                  )}
+                </span>
+              </div>
+              <div className="flex justify-between items-center text-rose-700 font-bold">
+                <span>Balance Remaining:</span>
+                <span className="font-mono">
+                  {formatCurrency(
+                    drawerVoucher.balance_remaining ??
+                      (drawerVoucher.payment_status === "Paid"
+                        ? 0
+                        : (drawerVoucher.total_payable ?? drawerVoucher.total_payable_before_due))
+                  )}
+                </span>
+              </div>
+            </div>
+
+            {drawerVoucher.recorded_by_name && (
+              <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80 text-xs">
+                <span className="text-[10px] text-slate-500 font-semibold uppercase block">Staff Attribution</span>
+                <span className="font-medium text-slate-800">
+                  {drawerVoucher.recorded_by_name}{" "}
+                  <span className="text-slate-400 font-mono text-[10px]">
+                    ({drawerVoucher.recorded_by_user_id || "Staff"})
+                  </span>
+                </span>
+              </div>
+            )}
+          </div>
+        )}
+      </MobileTableDrawer>
     </div>
   );
 };

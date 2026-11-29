@@ -1,11 +1,12 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import * as XLSX from "xlsx";
 import type { FeeVoucherRecord } from "../../types/voucher";
 import { formatCurrency } from "../../utils/formatters";
 import { ResponsiveTableContainer } from "../common/ResponsiveTableContainer";
 import { PaginationControls } from "../common/PaginationControls";
+import { MobileTableDrawer } from "../common/MobileTableDrawer";
 
 interface ReceiptsTableProps {
   receipts: FeeVoucherRecord[];
@@ -30,6 +31,7 @@ export const ReceiptsTable: React.FC<ReceiptsTableProps> = ({
   onPrintReceipt,
   onReversePayment,
 }) => {
+  const [drawerReceipt, setDrawerReceipt] = useState<FeeVoucherRecord | null>(null);
   const handleExportExcel = () => {
     if (receipts.length === 0) {
       alert("No receipts available to export.");
@@ -169,10 +171,23 @@ export const ReceiptsTable: React.FC<ReceiptsTableProps> = ({
                       </td>
                       <td className="py-2.5 px-3 text-right">
                         <div className="inline-flex items-center gap-1.5">
+                          {/* Mobile Drawer Trigger */}
+                          <button
+                            onClick={() => setDrawerReceipt(r)}
+                            title="View Receipt Details in Mobile Drawer"
+                            className="sm:hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-bold transition-all cursor-pointer"
+                          >
+                            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6h16M4 12h16m-7 6h7" />
+                            </svg>
+                            <span>Details</span>
+                          </button>
+
+                          {/* Desktop Buttons */}
                           <button
                             onClick={() => onPrintReceipt(r)}
                             title="Print Official Payment Receipt"
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-semibold transition-all cursor-pointer"
+                            className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-semibold transition-all cursor-pointer"
                           >
                             <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
@@ -184,7 +199,7 @@ export const ReceiptsTable: React.FC<ReceiptsTableProps> = ({
                             onClick={() => onReversePayment(r)}
                             disabled={isReversing}
                             title="Reverse Payment / Refund"
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-semibold transition-all cursor-pointer disabled:opacity-50"
+                            className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-semibold transition-all cursor-pointer disabled:opacity-50"
                           >
                             <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
@@ -200,6 +215,136 @@ export const ReceiptsTable: React.FC<ReceiptsTableProps> = ({
             </tbody>
           </table>
       </ResponsiveTableContainer>
+
+      {/* Mobile Drawer for Official Receipt */}
+      <MobileTableDrawer
+        isOpen={Boolean(drawerReceipt)}
+        onClose={() => setDrawerReceipt(null)}
+        title={drawerReceipt ? `Receipt #${drawerReceipt.receipt_no}` : "Receipt Details"}
+        subtitle={drawerReceipt ? `${drawerReceipt.student_name} • GR #${drawerReceipt.gr_number} • ${drawerReceipt.class_name}` : undefined}
+        badge={
+          <span className="bg-emerald-100 text-emerald-800 border border-emerald-200 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase">
+            Paid Receipt
+          </span>
+        }
+        actions={
+          drawerReceipt && (
+            <div className="w-full grid grid-cols-2 gap-2">
+              <button
+                onClick={() => {
+                  const r = drawerReceipt;
+                  setDrawerReceipt(null);
+                  onPrintReceipt(r);
+                }}
+                className="w-full px-3 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-xs active:scale-95"
+              >
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+                </svg>
+                Print Receipt
+              </button>
+
+              <button
+                onClick={() => {
+                  const r = drawerReceipt;
+                  setDrawerReceipt(null);
+                  onReversePayment(r);
+                }}
+                disabled={reversingId === drawerReceipt._id}
+                className="w-full px-3 py-2.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 active:scale-95"
+              >
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
+                </svg>
+                {reversingId === drawerReceipt._id ? "Reversing..." : "Reverse Payment"}
+              </button>
+            </div>
+          )
+        }
+      >
+        {drawerReceipt && (
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
+                <span className="text-[10px] text-slate-500 font-semibold uppercase block">Payment Date</span>
+                <span className="font-mono font-bold text-slate-800">
+                  {drawerReceipt.payment_date ||
+                    (drawerReceipt.paid_date ? new Date(drawerReceipt.paid_date).toLocaleDateString() : "—")}
+                </span>
+              </div>
+              <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
+                <span className="text-[10px] text-slate-500 font-semibold uppercase block">Exact Time</span>
+                <span className="font-mono font-bold text-slate-800">
+                  {drawerReceipt.payment_time ||
+                    (drawerReceipt.paid_date
+                      ? new Date(drawerReceipt.paid_date).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+                      : "—")}
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
+                <span className="text-[10px] text-slate-500 font-semibold uppercase block">Voucher Number</span>
+                <span className="font-mono font-bold text-slate-800">{drawerReceipt.voucher_no}</span>
+              </div>
+              <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
+                <span className="text-[10px] text-slate-500 font-semibold uppercase block">Billing Month</span>
+                <span className="font-bold text-slate-800">{drawerReceipt.billing_month}</span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
+                <span className="text-[10px] text-slate-500 font-semibold uppercase block">Student Name</span>
+                <span className="font-bold text-slate-900">{drawerReceipt.student_name}</span>
+                <span className="text-[10px] text-slate-400 block font-normal">s/o {drawerReceipt.father_name}</span>
+              </div>
+              <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
+                <span className="text-[10px] text-slate-500 font-semibold uppercase block">Class</span>
+                <span className="font-bold text-emerald-800">{drawerReceipt.class_name}</span>
+              </div>
+            </div>
+
+            <div className="bg-slate-50 p-3 rounded-2xl border border-slate-200/90 space-y-1.5 text-xs">
+              <div className="flex justify-between items-center text-slate-600">
+                <span>Monthly Fee:</span>
+                <span className="font-mono font-semibold">
+                  {formatCurrency(drawerReceipt.monthly_fee ?? drawerReceipt.base_fee)}
+                </span>
+              </div>
+              <div className="flex justify-between items-center pt-1.5 border-t border-slate-200 font-bold text-slate-900 text-sm">
+                <span>Amount Received:</span>
+                <span className="font-mono text-emerald-700">
+                  {formatCurrency(drawerReceipt.amount_paid ?? drawerReceipt.total_payable_before_due)}
+                </span>
+              </div>
+              <div className="flex justify-between items-center text-rose-700 font-semibold">
+                <span>Balance Remaining:</span>
+                <span className="font-mono">
+                  {formatCurrency(drawerReceipt.balance_remaining ?? 0)}
+                </span>
+              </div>
+            </div>
+
+            <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80 text-xs">
+              <span className="text-[10px] text-slate-500 font-semibold uppercase block">Staff Attribution</span>
+              <span className="font-medium text-slate-800">
+                {drawerReceipt.recorded_by_name ? (
+                  <>
+                    {drawerReceipt.recorded_by_name}{" "}
+                    <span className="text-slate-400 font-mono text-[10px]">
+                      ({drawerReceipt.recorded_by_user_id || "Staff"})
+                    </span>
+                  </>
+                ) : (
+                  <span className="font-mono text-slate-600">{drawerReceipt.collected_by || "OFFICIAL"}</span>
+                )}
+              </span>
+            </div>
+          </div>
+        )}
+      </MobileTableDrawer>
     </div>
   );
 };

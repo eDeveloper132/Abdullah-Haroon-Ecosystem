@@ -19,6 +19,7 @@ export default function StudentsRecordsPage() {
   const [students, setStudents] = useState<StudentRecord[]>([]);
   const [total, setTotal] = useState<number>(0);
   const [page, setPage] = useState<number>(1);
+  const [pageSize, setPageSize] = useState<number>(10);
   const [search, setSearch] = useState<string>("");
   const [loading, setLoading] = useState<boolean>(true);
   const [stats, setStats] = useState<StudentStatsData | null>(null);
@@ -34,8 +35,25 @@ export default function StudentsRecordsPage() {
   const [selectedLedgerGr, setSelectedLedgerGr] = useState<string | null>(null);
 
   useEffect(() => {
-    fetchStudents(1, search, activeTab);
+    const isMobile = typeof window !== "undefined" && window.innerWidth < 640;
+    const initialSize = isMobile ? 5 : 10;
+    setPageSize(initialSize);
+    fetchStudents(1, search, activeTab, initialSize);
     fetchStats();
+
+    const handleResize = () => {
+      const mobile = window.innerWidth < 640;
+      const newSize = mobile ? 5 : 10;
+      setPageSize((prev) => {
+        if (prev !== newSize) {
+          fetchStudents(1, search, activeTab, newSize);
+          return newSize;
+        }
+        return prev;
+      });
+    };
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
   }, [activeTab]);
 
   const fetchStats = async () => {
@@ -48,10 +66,11 @@ export default function StudentsRecordsPage() {
   const fetchStudents = async (
     targetPage: number = 1,
     q: string = search,
-    tab: "active" | "left" = activeTab
+    tab: "active" | "left" = activeTab,
+    limit: number = pageSize
   ) => {
     setLoading(true);
-    const res = await getStudentsApi({ page: targetPage, limit: 20, q, status: tab });
+    const res = await getStudentsApi({ page: targetPage, limit, q, status: tab });
     if (res.success) {
       setStudents(res.data);
       setTotal(res.total ?? 0);
@@ -139,7 +158,7 @@ export default function StudentsRecordsPage() {
         students={students}
         total={total}
         page={page}
-        totalPages={Math.ceil(total / 20) || 1}
+        totalPages={Math.ceil(total / pageSize) || 1}
         loading={loading}
         search={search}
         stats={stats}

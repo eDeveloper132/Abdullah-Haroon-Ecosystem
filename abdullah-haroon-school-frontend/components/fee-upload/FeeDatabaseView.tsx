@@ -6,6 +6,7 @@ import type { FeeStructureRecord, FeeStatsData } from "../../types/fee";
 import { formatCurrency } from "../../utils/formatters";
 import { ResponsiveTableContainer } from "../common/ResponsiveTableContainer";
 import { PaginationControls } from "../common/PaginationControls";
+import { MobileTableDrawer } from "../common/MobileTableDrawer";
 
 interface FeeDatabaseViewProps {
   feeList: FeeStructureRecord[];
@@ -41,6 +42,7 @@ export const FeeDatabaseView: React.FC<FeeDatabaseViewProps> = ({
   onEditFee,
 }) => {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [drawerFee, setDrawerFee] = useState<FeeStructureRecord | null>(null);
 
   const handleSelectAll = (checked: boolean) => {
     if (checked) {
@@ -292,10 +294,23 @@ export const FeeDatabaseView: React.FC<FeeDatabaseViewProps> = ({
                       </td>
                       <td className="py-3 px-4 text-right">
                         <div className="inline-flex items-center gap-1.5">
+                          {/* Mobile Drawer Trigger */}
+                          <button
+                            onClick={() => setDrawerFee(f)}
+                            title="View Details in Mobile Drawer"
+                            className="sm:hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-[11px] font-bold transition-all cursor-pointer"
+                          >
+                            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6h16M4 12h16m-7 6h7" />
+                            </svg>
+                            <span>Details</span>
+                          </button>
+
+                          {/* Desktop Buttons */}
                           <button
                             onClick={() => onEditFee(f)}
                             title="Edit Fee Structure"
-                            className="p-1 text-slate-500 hover:text-indigo-700 hover:bg-slate-100 rounded-md transition-colors cursor-pointer"
+                            className="hidden sm:inline-flex p-1 text-slate-500 hover:text-indigo-700 hover:bg-slate-100 rounded-md transition-colors cursor-pointer"
                           >
                             <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
@@ -306,7 +321,7 @@ export const FeeDatabaseView: React.FC<FeeDatabaseViewProps> = ({
                             onClick={() => onDeleteFee(f._id, f.class_name)}
                             disabled={deletingId === f._id}
                             title="Delete Fee Structure"
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-semibold transition-all cursor-pointer disabled:opacity-50"
+                            className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-semibold transition-all cursor-pointer disabled:opacity-50"
                           >
                             <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
@@ -322,6 +337,82 @@ export const FeeDatabaseView: React.FC<FeeDatabaseViewProps> = ({
             </tbody>
           </table>
       </ResponsiveTableContainer>
+
+      {/* Mobile Drawer for Class Fee Structure */}
+      <MobileTableDrawer
+        isOpen={Boolean(drawerFee)}
+        onClose={() => setDrawerFee(null)}
+        title={drawerFee ? `Class: ${drawerFee.class_name}` : "Fee Structure Details"}
+        subtitle={drawerFee ? `Category: ${drawerFee.student_type || "Regular"}` : undefined}
+        actions={
+          drawerFee && (
+            <div className="w-full grid grid-cols-2 gap-2">
+              <button
+                onClick={() => {
+                  const f = drawerFee;
+                  setDrawerFee(null);
+                  onEditFee(f);
+                }}
+                className="w-full px-3 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-xs active:scale-95"
+              >
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                </svg>
+                Edit Structure
+              </button>
+
+              <button
+                onClick={() => {
+                  const f = drawerFee;
+                  setDrawerFee(null);
+                  onDeleteFee(f._id, f.class_name);
+                }}
+                disabled={deletingId === drawerFee._id}
+                className="w-full px-3 py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 active:scale-95"
+              >
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                </svg>
+                Delete
+              </button>
+            </div>
+          )
+        }
+      >
+        {drawerFee && (
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
+                <span className="text-[10px] text-slate-500 font-semibold uppercase block">Monthly Tuition Fee</span>
+                <span className="font-mono font-bold text-emerald-700 text-sm">
+                  {formatCurrency(drawerFee.monthly_tuition_fee)}
+                </span>
+              </div>
+              <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
+                <span className="text-[10px] text-slate-500 font-semibold uppercase block">Admission Fee</span>
+                <span className="font-mono font-bold text-slate-800">
+                  {formatCurrency(drawerFee.admission_fee)}
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
+                <span className="text-[10px] text-slate-500 font-semibold uppercase block">Due Day</span>
+                <span className="font-medium text-slate-800">
+                  {drawerFee.due_day_of_month}th of every month
+                </span>
+              </div>
+              <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
+                <span className="text-[10px] text-slate-500 font-semibold uppercase block">Last Updated</span>
+                <span className="font-mono text-slate-700">
+                  {drawerFee.updatedAt ? new Date(drawerFee.updatedAt).toLocaleDateString() : "—"}
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
+      </MobileTableDrawer>
     </div>
   );
 };

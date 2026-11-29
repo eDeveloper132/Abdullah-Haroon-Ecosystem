@@ -13,7 +13,7 @@ export const ResponsiveTableContainer: React.FC<ResponsiveTableContainerProps> =
   children,
   headerSlot,
   footerSlot,
-  hintText = "Swipe horizontally to view all columns",
+  hintText = "Swipe horizontally or tap Details for mobile drawer",
 }) => {
   return (
     <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden">
