@@ -5,6 +5,7 @@ import chalk from "chalk";
 import uploadDataRouter from "./routes/data.route.js";
 import uploadFeeRouter from "./routes/fee.route.js";
 import voucherRouter from "./routes/voucher.route.js";
+import auditRouter from "./routes/audit.route.js";
 import dotenv from "dotenv";
 import { connectDB } from "./db/mongoose.js";
 
@@ -28,6 +29,9 @@ app.use("/api/fee", uploadFeeRouter);
 
 // Fee voucher and billing routes
 app.use("/api/vouchers", voucherRouter);
+
+// System Audit Trail & Security routes
+app.use("/api/audit", auditRouter);
 
 const PORT = process.env.PORT || 3500;
 

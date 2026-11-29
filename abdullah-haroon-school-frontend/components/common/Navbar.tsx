@@ -18,6 +18,7 @@ export const Navbar = () => {
   const isStudentActive = pathname.startsWith("/students") || pathname === "/upload";
   const isFeeActive = pathname.startsWith("/fees") || pathname === "/fee-upload";
   const isVoucherActive = pathname.startsWith("/vouchers");
+  const isAuditActive = pathname.startsWith("/audit");
   const isDashboardActive = pathname === "/";
 
   return (
@@ -181,6 +182,21 @@ export const Navbar = () => {
               </svg>
               <span>Vouchers & Billing</span>
             </Link>
+
+            {/* Audit Trail Link */}
+            <Link
+              href="/audit"
+              className={`px-3 py-2 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 ${
+                isAuditActive
+                  ? "bg-amber-50 text-amber-800 border border-amber-200 shadow-xs"
+                  : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+              }`}
+            >
+              <svg className="w-4 h-4 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+              </svg>
+              <span>Audit Trail</span>
+            </Link>
           </nav>
 
           {/* Mobile Menu Hamburger Button (visible on mobile/tablet) */}
@@ -340,6 +356,22 @@ export const Navbar = () => {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
               </svg>
               <span>Vouchers & Billing Portal</span>
+            </Link>
+
+            {/* Audit Trail Link */}
+            <Link
+              href="/audit"
+              onClick={() => setMobileMenuOpen(false)}
+              className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-bold transition-all ${
+                isAuditActive
+                  ? "bg-amber-600 text-white shadow-xs"
+                  : "text-slate-800 hover:bg-slate-100"
+              }`}
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+              </svg>
+              <span>Audit Trail & Activity</span>
             </Link>
           </div>
         )}

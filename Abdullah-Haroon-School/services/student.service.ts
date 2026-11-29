@@ -1,6 +1,7 @@
 import { Student, type IStudent } from "../models/student.model.js";
 import { FeeVoucher } from "../models/voucher.model.js";
 import { FeePayment } from "../models/payment.model.js";
+import { recordAuditEvent } from "./audit.service.js";
 import { escapeRegex, parseBoolean, parseDate } from "../utils/parsers.js";
 
 export interface SanitizedStudentInput {
@@ -310,6 +311,28 @@ export const toggleStudentStatus = async (idOrGr: string, targetStatus: "Active"
     };
   }
 
+  // Audit Log lifecycle transition (Active vs Left)
+  try {
+    await recordAuditEvent({
+      action: isLeft ? "STUDENT_LEFT" : "STUDENT_REACTIVATED",
+      action_category: "Student_Lifecycle",
+      entity_type: "Student",
+      entity_id: updated.gr_number,
+      student_gr: updated.gr_number,
+      student_name: updated.student_name,
+      class_name: updated.class_name,
+      operator_name: "Miss Hina",
+      operator_id: "USR-102",
+      description: isLeft
+        ? `Student ${updated.student_name} (GR #${updated.gr_number}) status transitioned to Left.`
+        : `Student ${updated.student_name} (GR #${updated.gr_number}) reactivated to Active.`,
+      severity: isLeft ? "Warning" : "Success",
+      details: { previousStatus: isLeft ? "Active" : "Left", newStatus: updated.status, left_date: updated.left_date },
+    });
+  } catch (err) {
+    console.error("Failed to record student lifecycle audit log:", err);
+  }
+
   return {
     success: true,
     message: isLeft
@@ -400,6 +423,25 @@ export const deleteStudentById = async (idOrGr: string) => {
     };
   }
 
+  try {
+    await recordAuditEvent({
+      action: "STUDENT_DELETED",
+      action_category: "Administrative",
+      entity_type: "Student",
+      entity_id: deleted.gr_number,
+      student_gr: deleted.gr_number,
+      student_name: deleted.student_name,
+      class_name: deleted.class_name,
+      operator_name: "Miss Hina",
+      operator_id: "USR-102",
+      description: `Student ${deleted.student_name} (GR #${deleted.gr_number}) permanently deleted from records.`,
+      severity: "Critical",
+      details: { deletedRecord: deleted },
+    });
+  } catch (err) {
+    console.error("Failed to record student deletion audit log:", err);
+  }
+
   return {
     success: true,
     message: `Student ${deleted.student_name} (GR #${deleted.gr_number}) successfully deleted.`,
@@ -451,6 +493,25 @@ export const updateStudentById = async (idOrGr: string, updates: any) => {
       message: `Student with identifier "${idOrGr}" not found.`,
       data: null,
     };
+  }
+
+  try {
+    await recordAuditEvent({
+      action: "STUDENT_UPDATED",
+      action_category: "Administrative",
+      entity_type: "Student",
+      entity_id: updated.gr_number,
+      student_gr: updated.gr_number,
+      student_name: updated.student_name,
+      class_name: updated.class_name,
+      operator_name: "Miss Hina",
+      operator_id: "USR-102",
+      description: `Student ${updated.student_name} (GR #${updated.gr_number}) profile updated.`,
+      severity: "Info",
+      details: updates,
+    });
+  } catch (err) {
+    console.error("Failed to record student update audit log:", err);
   }
 
   return {

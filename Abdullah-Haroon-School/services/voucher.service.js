@@ -2,6 +2,7 @@ import { FeeVoucher } from "../models/voucher.model.js";
 import { Student } from "../models/student.model.js";
 import { FeeStructure } from "../models/fee.model.js";
 import { FeePayment } from "../models/payment.model.js";
+import { recordAuditEvent } from "./audit.service.js";
 import { escapeRegex } from "../utils/parsers.js";
 /**
  * Format Date to YYYY-MM
@@ -289,6 +290,28 @@ export const collectFee = async (voucher_no_or_gr, options = {}) => {
         note: `Amount PKR ${amount_received} received by ${operatorName} (${operatorId}). Status: ${newStatus}. Balance Remaining: PKR ${newBalanceRemaining}. Receipt: ${receipt_no}.`,
     });
     await voucher.save();
+    // Record fee collection in central audit trail
+    recordAuditEvent({
+        action: "FEE_COLLECTION",
+        action_category: "Financial",
+        entity_type: "FeePayment",
+        entity_id: receipt_no,
+        student_gr: voucher.gr_number,
+        student_name: voucher.student_name,
+        class_name: voucher.class_name,
+        amount: amount_received,
+        operator_name: operatorName,
+        operator_id: operatorId,
+        description: `Payment of PKR ${amount_received} collected for Voucher #${voucher.voucher_no} (Receipt #${receipt_no}) by ${operatorName}.`,
+        severity: "Success",
+        details: {
+            voucher_no: voucher.voucher_no,
+            receipt_no,
+            amount_paid: amount_received,
+            payment_status: newStatus,
+            balance_remaining: newBalanceRemaining,
+        },
+    }).catch(() => { });
     return {
         success: true,
         message: `Payment of PKR ${amount_received} recorded for ${voucher.student_name} (${voucher.gr_number}). Status: ${newStatus}. Receipt #${receipt_no} issued by ${operatorName}.`,
@@ -507,9 +530,27 @@ export const reverseFeeCollection = async (target, options = {}) => {
         note: `Collection reversed for receipt ${previousReceipt}. Reason: ${reason}.`,
     });
     await voucher.save();
+    // Record reversal in central audit trail
+    recordAuditEvent({
+        action: "PAYMENT_REVERSAL",
+        action_category: "Financial",
+        entity_type: "FeeVoucher",
+        entity_id: voucher.voucher_no,
+        student_gr: voucher.gr_number,
+        student_name: voucher.student_name,
+        class_name: voucher.class_name,
+        amount: voucher.total_payable || voucher.total_payable_before_due || 0,
+        operator_name: operatorId,
+        operator_id: operatorId,
+        description: `Payment for Voucher #${voucher.voucher_no} (Receipt #${previousReceipt}) was reversed by ${operatorId}. Reason: ${reason}`,
+        severity: "Warning",
+        details: {
+            voucher_no: voucher.voucher_no,
+            receipt_no: previousReceipt,
+            reversal_reason: reason,
+        },
+    }).catch(() => { });
     return {
-        success: true,
-        message: `Payment collection for receipt ${previousReceipt} (Voucher ${voucher.voucher_no}) successfully reversed. Status set back to Unpaid.`,
         voucher,
     };
 };
@@ -608,6 +649,26 @@ export const createSingleVoucher = async (payload) => {
         ],
     });
     await voucher.save();
+    // Record voucher generation in central audit trail
+    recordAuditEvent({
+        action: "VOUCHER_GENERATED",
+        action_category: "Billing",
+        entity_type: "FeeVoucher",
+        entity_id: voucher.voucher_no,
+        student_gr: voucher.gr_number,
+        student_name: voucher.student_name,
+        class_name: voucher.class_name,
+        amount: voucher.total_payable_before_due || base_fee,
+        operator_name: payload.userId || "Miss Hina",
+        operator_id: payload.userId || "USR-102",
+        description: `Voucher #${voucher_no} manually generated for ${student.student_name} (${student.gr_number}) for billing month ${payload.billing_month}.`,
+        severity: "Info",
+        details: {
+            voucher_no,
+            billing_month: payload.billing_month,
+            due_date: voucher.due_date,
+        },
+    }).catch(() => { });
     return {
         success: true,
         message: `Voucher #${voucher_no} successfully generated for ${student.student_name}.`,

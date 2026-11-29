@@ -1,0 +1,1 @@
+{"version":3,"file":"audit.controller.d.ts","sourceRoot":"","sources":["audit.controller.ts"],"names":[],"mappings":"AAAA,OAAO,KAAK,EAAE,OAAO,EAAE,QAAQ,EAAE,MAAM,SAAS,CAAC;AAOjD,eAAO,MAAM,mBAAmB,QAAe,OAAO,OAAO,QAAQ,kBAuBpE,CAAC;AAEF,eAAO,MAAM,oBAAoB,SAAgB,OAAO,OAAO,QAAQ,kBActE,CAAC;AAEF,eAAO,MAAM,sBAAsB,SAAgB,OAAO,OAAO,QAAQ,kBAWxE,CAAC"}

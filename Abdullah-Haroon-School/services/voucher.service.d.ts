@@ -128,8 +128,8 @@ export declare const reverseFeeCollection: (target: string, options?: {
     message: string;
     voucher?: never;
 } | {
-    success: boolean;
-    message: string;
+    success?: never;
+    message?: never;
     voucher: import("mongoose").Document<unknown, {}, IFeeVoucher, {}, import("mongoose").DefaultSchemaOptions> & IFeeVoucher & Required<{
         _id: import("mongoose").Types.ObjectId;
     }> & {
