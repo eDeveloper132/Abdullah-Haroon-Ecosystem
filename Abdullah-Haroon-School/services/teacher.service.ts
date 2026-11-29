@@ -43,6 +43,152 @@ export const getNextTeacherId = async (): Promise<string> => {
 };
 
 /**
+ * Batch create or update teachers from Excel / bulk payload
+ */
+export const batchCreateTeachers = async (
+  items: CreateTeacherInput[],
+  operator = "Miss Hina"
+) => {
+  if (!Array.isArray(items) || items.length === 0) {
+    return {
+      success: false,
+      message: "No teacher records provided for batch upload.",
+      count: 0,
+    };
+  }
+
+  // Find base sequential ID
+  let currentSeq = 1;
+  const latest = await Teacher.findOne({ teacher_id: /^TCH-\d+$/ })
+    .sort({ teacher_id: -1 })
+    .lean();
+  if (latest) {
+    const match = latest.teacher_id.match(/^TCH-(\d+)$/);
+    if (match && match[1]) {
+      currentSeq = parseInt(match[1], 10) + 1;
+    }
+  }
+
+  let createdCount = 0;
+  let updatedCount = 0;
+  let errorCount = 0;
+  const errors: Array<{ row?: number; name?: string; error: string }> = [];
+  const processedRecords: ITeacher[] = [];
+
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i]!;
+    if (!item.name || !item.name.trim()) {
+      errorCount++;
+      errors.push({ row: i + 1, name: "Unknown", error: "Teacher name is required." });
+      continue;
+    }
+
+    try {
+      let teacher_id = item.teacher_id?.trim();
+      if (!teacher_id) {
+        teacher_id = `TCH-${String(currentSeq++).padStart(3, "0")}`;
+      } else {
+        const match = teacher_id.match(/^TCH-(\d+)$/);
+        if (match && match[1]) {
+          const num = parseInt(match[1], 10);
+          if (num >= currentSeq) {
+            currentSeq = num + 1;
+          }
+        }
+      }
+
+      let assigned_classes: string[] = [];
+      if (Array.isArray(item.assigned_classes)) {
+        assigned_classes = item.assigned_classes;
+      } else if (typeof item.assigned_classes === "string" && item.assigned_classes.trim()) {
+        assigned_classes = item.assigned_classes.split(",").map((c) => c.trim()).filter(Boolean);
+      }
+
+      const existingTeacher = await Teacher.findOne({ teacher_id });
+
+      if (existingTeacher) {
+        existingTeacher.name = item.name.trim();
+        if (item.father_or_husband_name) existingTeacher.father_or_husband_name = item.father_or_husband_name.trim();
+        if (item.cnic) existingTeacher.cnic = item.cnic.trim();
+        if (item.phone) existingTeacher.phone = item.phone.trim();
+        if (item.email) existingTeacher.email = item.email.trim();
+        if (item.qualification) existingTeacher.qualification = item.qualification.trim();
+        if (item.designation) existingTeacher.designation = item.designation.trim();
+        if (item.subject_specialization) existingTeacher.subject_specialization = item.subject_specialization.trim();
+        if (assigned_classes.length > 0) existingTeacher.assigned_classes = assigned_classes;
+        if (item.monthly_base_salary !== undefined) {
+          existingTeacher.monthly_base_salary = Math.max(0, parseNumber(item.monthly_base_salary, existingTeacher.monthly_base_salary));
+        }
+        if (item.status) {
+          existingTeacher.status = item.status === "Left" ? "Left" : "Active";
+          if (item.status === "Left") existingTeacher.left_date = new Date();
+        }
+        if (item.address) existingTeacher.address = item.address.trim();
+        if (item.bank_account_info) existingTeacher.bank_account_info = item.bank_account_info.trim();
+        if (item.notes) existingTeacher.notes = item.notes;
+
+        const updated = await existingTeacher.save();
+        updatedCount++;
+        processedRecords.push(updated);
+      } else {
+        const newTeacher = new Teacher({
+          teacher_id,
+          name: item.name.trim(),
+          father_or_husband_name: item.father_or_husband_name?.trim() || "",
+          cnic: item.cnic?.trim() || "",
+          phone: item.phone?.trim() || "",
+          email: item.email?.trim() || "",
+          qualification: item.qualification?.trim() || "",
+          designation: item.designation?.trim() || "Teacher",
+          subject_specialization: item.subject_specialization?.trim() || "",
+          assigned_classes,
+          joining_date: item.joining_date ? new Date(item.joining_date) : new Date(),
+          monthly_base_salary: Math.max(0, parseNumber(item.monthly_base_salary, 0)),
+          status: item.status === "Left" ? "Left" : "Active",
+          left_date: item.status === "Left" ? new Date() : null,
+          address: item.address?.trim() || "",
+          bank_account_info: item.bank_account_info?.trim() || "Cash",
+          notes: item.notes || "",
+        });
+
+        const saved = await newTeacher.save();
+        createdCount++;
+        processedRecords.push(saved);
+      }
+    } catch (err: any) {
+      errorCount++;
+      errors.push({ row: i + 1, name: item.name, error: err.message || "Failed to process record" });
+    }
+  }
+
+  // Audit event
+  if (createdCount > 0 || updatedCount > 0) {
+    recordAuditEvent({
+      action: "TEACHER_BATCH_UPLOAD",
+      action_category: "Administrative",
+      entity_type: "Teacher",
+      entity_id: `BATCH-${Date.now()}`,
+      operator_name: operator,
+      operator_id: "USR-102",
+      description: `Excel batch upload: ${createdCount} teachers created, ${updatedCount} teachers updated.`,
+      severity: "Success",
+      details: { total: items.length, createdCount, updatedCount, errorCount },
+    }).catch(() => {});
+  }
+
+  return {
+    success: true,
+    message: `Batch processed: ${createdCount} new teachers registered, ${updatedCount} profiles updated. (${errorCount} errors)`,
+    total: items.length,
+    createdCount,
+    updatedCount,
+    errorCount,
+    errors,
+    data: processedRecords,
+  };
+};
+
+/**
  * Create a new teacher record
  */
 export const createTeacher = async (payload: CreateTeacherInput, operator = "Miss Hina") => {

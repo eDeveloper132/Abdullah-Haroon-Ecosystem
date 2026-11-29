@@ -22,6 +22,34 @@ export interface CreateTeacherInput {
  */
 export declare const getNextTeacherId: () => Promise<string>;
 /**
+ * Batch create or update teachers from Excel / bulk payload
+ */
+export declare const batchCreateTeachers: (items: CreateTeacherInput[], operator?: string) => Promise<{
+    success: boolean;
+    message: string;
+    count: number;
+    total?: never;
+    createdCount?: never;
+    updatedCount?: never;
+    errorCount?: never;
+    errors?: never;
+    data?: never;
+} | {
+    count?: never;
+    success: boolean;
+    message: string;
+    total: number;
+    createdCount: number;
+    updatedCount: number;
+    errorCount: number;
+    errors: {
+        row?: number;
+        name?: string;
+        error: string;
+    }[];
+    data: ITeacher[];
+}>;
+/**
  * Create a new teacher record
  */
 export declare const createTeacher: (payload: CreateTeacherInput, operator?: string) => Promise<{

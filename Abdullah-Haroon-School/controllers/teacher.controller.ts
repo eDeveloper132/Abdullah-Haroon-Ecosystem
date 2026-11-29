@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import {
   createTeacher,
+  batchCreateTeachers,
   fetchTeachers,
   getTeacherById,
   updateTeacher,
@@ -19,6 +20,18 @@ export const createTeacherHandler = async (req: Request, res: Response) => {
   } catch (error: any) {
     console.error("Error creating teacher:", error);
     return res.status(500).json({ success: false, message: error.message || "Failed to create teacher" });
+  }
+};
+
+export const batchCreateTeachersHandler = async (req: Request, res: Response) => {
+  try {
+    const items = Array.isArray(req.body) ? req.body : req.body.teachers || req.body.items || [];
+    const operator = req.body.operator || "Miss Hina";
+    const result = await batchCreateTeachers(items, operator);
+    return res.status(200).json(result);
+  } catch (error: any) {
+    console.error("Error in batch teacher upload:", error);
+    return res.status(500).json({ success: false, message: error.message || "Failed to batch upload teachers" });
   }
 };
 

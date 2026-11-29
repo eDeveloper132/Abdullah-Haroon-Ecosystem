@@ -1,6 +1,7 @@
 import express from "express";
-import { createTeacherHandler, getTeachersHandler, getTeacherByIdHandler, updateTeacherHandler, toggleTeacherStatusHandler, deleteTeacherHandler, getTeacherStatsHandler, } from "../controllers/teacher.controller.js";
+import { createTeacherHandler, batchCreateTeachersHandler, getTeachersHandler, getTeacherByIdHandler, updateTeacherHandler, toggleTeacherStatusHandler, deleteTeacherHandler, getTeacherStatsHandler, } from "../controllers/teacher.controller.js";
 const router = express.Router();
+router.post("/batch", batchCreateTeachersHandler);
 router.post("/", createTeacherHandler);
 router.get("/", getTeachersHandler);
 router.get("/stats", getTeacherStatsHandler);

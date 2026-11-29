@@ -8,6 +8,7 @@ import voucherRouter from "./routes/voucher.route.js";
 import auditRouter from "./routes/audit.route.js";
 import teacherRouter from "./routes/teacher.route.js";
 import attendanceRouter from "./routes/attendance.route.js";
+import studentAttendanceRouter from "./routes/student-attendance.route.js";
 import accountRouter from "./routes/account.route.js";
 import dotenv from "dotenv";
 import { connectDB } from "./db/mongoose.js";
@@ -30,8 +31,10 @@ app.use("/api/vouchers", voucherRouter);
 app.use("/api/audit", auditRouter);
 // Teacher Record System routes
 app.use("/api/teachers", teacherRouter);
-// Daily & Monthly Attendance routes
+// Daily & Monthly Attendance routes (Teachers)
 app.use("/api/attendance", attendanceRouter);
+// Daily & Monthly Student Attendance routes
+app.use("/api/student-attendance", studentAttendanceRouter);
 // Account Management & Ledger routes (Salaries, Dues, Expenses)
 app.use("/api/accounts", accountRouter);
 const PORT = process.env.PORT || 3500;

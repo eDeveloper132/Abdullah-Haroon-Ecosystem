@@ -1,6 +1,7 @@
 import express from "express";
 import {
   createTeacherHandler,
+  batchCreateTeachersHandler,
   getTeachersHandler,
   getTeacherByIdHandler,
   updateTeacherHandler,
@@ -11,6 +12,7 @@ import {
 
 const router = express.Router();
 
+router.post("/batch", batchCreateTeachersHandler);
 router.post("/", createTeacherHandler);
 router.get("/", getTeachersHandler);
 router.get("/stats", getTeacherStatsHandler);

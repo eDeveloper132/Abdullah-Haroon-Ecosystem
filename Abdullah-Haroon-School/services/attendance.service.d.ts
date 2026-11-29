@@ -8,21 +8,55 @@ export interface AttendanceEntry {
     check_out_time?: string;
     remarks?: string;
 }
+export interface TeacherAttendanceUploadItem {
+    date: string;
+    teacher_id: string;
+    teacher_name?: string;
+    designation?: string;
+    status?: string;
+    check_in_time?: string;
+    check_out_time?: string;
+    remarks?: string;
+}
 /**
  * Batch mark or update daily attendance for a specific date
  */
 export declare const markDailyAttendance: (date: string, entries: AttendanceEntry[], marked_by?: string) => Promise<{
+    count?: never;
+    data?: never;
     success: boolean;
     message: string;
     date?: never;
-    count?: never;
-    data?: never;
 } | {
     success: boolean;
     message: string;
     date: string;
     count: number;
     data: IAttendance[];
+}>;
+/**
+ * Bulk upload teacher attendance records via Excel import
+ */
+export declare const batchUploadAttendance: (entries: TeacherAttendanceUploadItem[], marked_by?: string) => Promise<{
+    total?: never;
+    errors?: never;
+    success: boolean;
+    message: string;
+    count: number;
+    successCount?: never;
+    skippedCount?: never;
+} | {
+    count?: never;
+    success: boolean;
+    message: string;
+    total: number;
+    successCount: number;
+    skippedCount: number;
+    errors: {
+        teacher_id?: string;
+        date?: string;
+        error: string;
+    }[];
 }>;
 /**
  * Fetch daily attendance sheet for a specific date

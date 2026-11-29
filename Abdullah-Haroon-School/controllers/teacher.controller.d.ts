@@ -1,5 +1,6 @@
 import type { Request, Response } from "express";
 export declare const createTeacherHandler: (req: Request, res: Response) => Promise<Response<any, Record<string, any>>>;
+export declare const batchCreateTeachersHandler: (req: Request, res: Response) => Promise<Response<any, Record<string, any>>>;
 export declare const getTeachersHandler: (req: Request, res: Response) => Promise<Response<any, Record<string, any>>>;
 export declare const getTeacherByIdHandler: (req: Request, res: Response) => Promise<Response<any, Record<string, any>>>;
 export declare const updateTeacherHandler: (req: Request, res: Response) => Promise<Response<any, Record<string, any>>>;

@@ -73,6 +73,22 @@ export const createTeacherApi = async (
   }
 };
 
+export const batchCreateTeachersApi = async (
+  teachers: Array<Partial<TeacherRecord>>
+): Promise<{ success: boolean; message: string; count?: number; createdCount?: number; updatedCount?: number }> => {
+  const baseUrl = getBaseUrl();
+  try {
+    const res = await fetch(`${baseUrl}/api/teachers/batch`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ teachers }),
+    });
+    return await res.json();
+  } catch (err: any) {
+    return { success: false, message: err.message || "Failed to batch upload teachers" };
+  }
+};
+
 export const updateTeacherApi = async (
   idOrTeacherId: string,
   updates: Partial<TeacherRecord>

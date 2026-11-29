@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import {
   markDailyAttendance,
+  batchUploadAttendance,
   fetchAttendanceByDate,
   fetchMonthlyAttendanceSummary,
 } from "../services/attendance.service.js";
@@ -16,6 +17,18 @@ export const markAttendanceHandler = async (req: Request, res: Response) => {
   } catch (error: any) {
     console.error("Error marking attendance:", error);
     return res.status(500).json({ success: false, message: error.message || "Failed to mark attendance" });
+  }
+};
+
+export const batchUploadAttendanceHandler = async (req: Request, res: Response) => {
+  try {
+    const entries = Array.isArray(req.body) ? req.body : req.body.entries || req.body.items || [];
+    const marked_by = req.body.marked_by || "Miss Hina (USR-102)";
+    const result = await batchUploadAttendance(entries, marked_by);
+    return res.status(200).json(result);
+  } catch (error: any) {
+    console.error("Error in batch teacher attendance upload:", error);
+    return res.status(500).json({ success: false, message: error.message || "Failed to batch upload attendance" });
   }
 };
 

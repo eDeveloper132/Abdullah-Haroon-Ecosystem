@@ -1,5 +1,6 @@
 import { Attendance } from "../models/attendance.model.js";
 import { Teacher } from "../models/teacher.model.js";
+import { recordAuditEvent } from "./audit.service.js";
 /**
  * Batch mark or update daily attendance for a specific date
  */
@@ -51,6 +52,90 @@ export const markDailyAttendance = async (date, entries, marked_by = "Miss Hina 
         date,
         count: results.length,
         data: results,
+    };
+};
+/**
+ * Bulk upload teacher attendance records via Excel import
+ */
+export const batchUploadAttendance = async (entries, marked_by = "Miss Hina (USR-102)") => {
+    if (!Array.isArray(entries) || entries.length === 0) {
+        return {
+            success: false,
+            message: "No teacher attendance records provided for upload.",
+            count: 0,
+        };
+    }
+    let successCount = 0;
+    let skippedCount = 0;
+    const errors = [];
+    for (const entry of entries) {
+        if (!entry.teacher_id || !entry.date) {
+            skippedCount++;
+            errors.push({ teacher_id: entry.teacher_id, date: entry.date, error: "Missing teacher_id or date." });
+            continue;
+        }
+        const cleanDate = entry.date.trim();
+        const cleanId = entry.teacher_id.trim();
+        // Normalize status
+        let cleanStatus = "Present";
+        const rawStatus = (entry.status || "").toLowerCase();
+        if (rawStatus.includes("absent") || rawStatus === "a")
+            cleanStatus = "Absent";
+        else if (rawStatus.includes("late"))
+            cleanStatus = "Late";
+        else if (rawStatus.includes("leave") || rawStatus === "l")
+            cleanStatus = "Leave";
+        else if (rawStatus.includes("half"))
+            cleanStatus = "Half-Day";
+        let teacher_name = entry.teacher_name;
+        let designation = entry.designation;
+        if (!teacher_name) {
+            const teacher = await Teacher.findOne({ teacher_id: cleanId }).lean();
+            if (teacher) {
+                teacher_name = teacher.name;
+                designation = teacher.designation;
+            }
+        }
+        try {
+            await Attendance.findOneAndUpdate({ date: cleanDate, teacher_id: cleanId }, {
+                $set: {
+                    teacher_name: teacher_name || "Unknown Teacher",
+                    designation: designation || "Teacher",
+                    status: cleanStatus,
+                    check_in_time: entry.check_in_time || "07:45 AM",
+                    check_out_time: entry.check_out_time || "01:30 PM",
+                    remarks: entry.remarks || "",
+                    marked_by,
+                },
+            }, { upsert: true, new: true, setDefaultsOnInsert: true });
+            successCount++;
+        }
+        catch (err) {
+            skippedCount++;
+            errors.push({ teacher_id: cleanId, date: cleanDate, error: err.message || "Failed to save attendance" });
+        }
+    }
+    // Audit event
+    if (successCount > 0) {
+        recordAuditEvent({
+            action: "TEACHER_ATTENDANCE_EXCEL_UPLOAD",
+            action_category: "Administrative",
+            entity_type: "Attendance",
+            entity_id: `ATT-EXCEL-${Date.now()}`,
+            operator_name: marked_by,
+            operator_id: "USR-102",
+            description: `Excel batch upload: ${successCount} teacher attendance records imported.`,
+            severity: "Success",
+            details: { total: entries.length, successCount, skippedCount },
+        }).catch(() => { });
+    }
+    return {
+        success: true,
+        message: `Successfully processed ${successCount} teacher attendance records from Excel. (${skippedCount} skipped/errors).`,
+        total: entries.length,
+        successCount,
+        skippedCount,
+        errors,
     };
 };
 /**

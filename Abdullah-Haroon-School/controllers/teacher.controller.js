@@ -1,4 +1,4 @@
-import { createTeacher, fetchTeachers, getTeacherById, updateTeacher, deleteTeacher, toggleTeacherStatus, computeTeacherStats, } from "../services/teacher.service.js";
+import { createTeacher, batchCreateTeachers, fetchTeachers, getTeacherById, updateTeacher, deleteTeacher, toggleTeacherStatus, computeTeacherStats, } from "../services/teacher.service.js";
 export const createTeacherHandler = async (req, res) => {
     try {
         const result = await createTeacher(req.body, req.body.operator || "Miss Hina");
@@ -10,6 +10,18 @@ export const createTeacherHandler = async (req, res) => {
     catch (error) {
         console.error("Error creating teacher:", error);
         return res.status(500).json({ success: false, message: error.message || "Failed to create teacher" });
+    }
+};
+export const batchCreateTeachersHandler = async (req, res) => {
+    try {
+        const items = Array.isArray(req.body) ? req.body : req.body.teachers || req.body.items || [];
+        const operator = req.body.operator || "Miss Hina";
+        const result = await batchCreateTeachers(items, operator);
+        return res.status(200).json(result);
+    }
+    catch (error) {
+        console.error("Error in batch teacher upload:", error);
+        return res.status(500).json({ success: false, message: error.message || "Failed to batch upload teachers" });
     }
 };
 export const getTeachersHandler = async (req, res) => {

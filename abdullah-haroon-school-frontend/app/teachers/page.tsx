@@ -14,6 +14,7 @@ import { TeacherStatsCards } from "../../components/teachers/TeacherStatsCards";
 import { TeacherFilterBar } from "../../components/teachers/TeacherFilterBar";
 import { TeacherTable } from "../../components/teachers/TeacherTable";
 import { TeacherModal } from "../../components/teachers/TeacherModal";
+import { TeacherExcelUploadModal } from "../../components/teachers/TeacherExcelUploadModal";
 
 export default function TeachersPortalPage() {
   const [, startTransition] = useTransition();
@@ -36,6 +37,7 @@ export default function TeachersPortalPage() {
   // Loading & modal states
   const [isLoading, setIsLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isExcelModalOpen, setIsExcelModalOpen] = useState(false);
   const [selectedTeacherForEdit, setSelectedTeacherForEdit] = useState<TeacherRecord | null>(null);
 
   // Detect mobile screen width to enforce Rule: max 10 on PC, 5 on mobile
@@ -248,6 +250,7 @@ export default function TeachersPortalPage() {
           onReset={handleResetFilters}
           onAddTeacher={handleOpenAddModal}
           onExportCsv={handleExportCsv}
+          onUploadExcel={() => setIsExcelModalOpen(true)}
         />
 
         {/* Teacher Records Table */}
@@ -274,6 +277,16 @@ export default function TeachersPortalPage() {
         onClose={() => setIsModalOpen(false)}
         onSubmit={handleSubmitTeacher}
         teacher={selectedTeacherForEdit}
+      />
+
+      {/* Bulk Upload Excel Modal */}
+      <TeacherExcelUploadModal
+        isOpen={isExcelModalOpen}
+        onClose={() => setIsExcelModalOpen(false)}
+        onSuccess={() => {
+          loadTeachers();
+          loadStats();
+        }}
       />
     </div>
   );
