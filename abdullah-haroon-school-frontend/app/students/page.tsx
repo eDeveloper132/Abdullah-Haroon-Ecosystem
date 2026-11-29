@@ -9,7 +9,7 @@ import {
   deleteStudentApi,
   batchDeleteStudentsApi,
 } from "../../services/api/studentApi";
-import { Navbar } from "../../components/common/Navbar";
+import { PageHeader } from "../../components/common/PageHeader";
 import { StudentDatabaseView } from "../../components/student-upload/StudentDatabaseView";
 import { EditStudentModal } from "../../components/students/EditStudentModal";
 
@@ -81,65 +81,52 @@ export default function StudentsRecordsPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-zinc-100 to-emerald-50/20 text-slate-900">
-      <Navbar />
+    <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+      {/* Top Header & Breadcrumb */}
+      <PageHeader
+        title="Student Admissions Ledger"
+        subtitle="View, search, edit, batch delete and export registered school students stored in MongoDB."
+        breadcrumbs={[
+          { label: "Dashboard", href: "/" },
+          { label: "Students", href: "/students" },
+          { label: "Records" },
+        ]}
+        actions={
+          <Link
+            href="/students/upload"
+            className="w-full sm:w-auto px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-emerald-600/20 flex items-center justify-center gap-2 cursor-pointer active:scale-95"
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" />
+            </svg>
+            <span>Upload / Add Students</span>
+          </Link>
+        }
+      />
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-        {/* Top Header & Breadcrumb */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2 text-xs text-slate-500 mb-1">
-              <Link href="/" className="hover:text-slate-800">Dashboard</Link>
-              <span>/</span>
-              <span className="text-slate-800 font-semibold">Students</span>
-              <span>/</span>
-              <span>Records</span>
-            </div>
-            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
-              Student Admissions Ledger
-            </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              View, search, batch delete, edit and manage registered school students.
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <Link
-              href="/students/upload"
-              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-emerald-600/20 flex items-center gap-2 cursor-pointer"
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" />
-              </svg>
-              Upload / Add Students
-            </Link>
-          </div>
-        </div>
-
-        {/* Database Table View Component */}
-        <StudentDatabaseView
-          students={students}
-          total={total}
-          page={page}
-          totalPages={Math.ceil(total / 20) || 1}
-          loading={loading}
-          search={search}
-          stats={stats}
-          deletingId={deletingId}
-          onSearchChange={(q) => {
-            setSearch(q);
-            fetchStudents(1, q);
-          }}
-          onPageChange={(p) => fetchStudents(p, search)}
-          onRefresh={() => {
-            fetchStudents(page, search);
-            fetchStats();
-          }}
-          onDeleteStudent={handleDeleteStudent}
-          onBatchDeleteStudents={handleBatchDeleteStudents}
-          onEditStudent={handleOpenEdit}
-        />
-      </main>
+      {/* Database Table View Component */}
+      <StudentDatabaseView
+        students={students}
+        total={total}
+        page={page}
+        totalPages={Math.ceil(total / 20) || 1}
+        loading={loading}
+        search={search}
+        stats={stats}
+        deletingId={deletingId}
+        onSearchChange={(q) => {
+          setSearch(q);
+          fetchStudents(1, q);
+        }}
+        onPageChange={(p) => fetchStudents(p, search)}
+        onRefresh={() => {
+          fetchStudents(page, search);
+          fetchStats();
+        }}
+        onDeleteStudent={handleDeleteStudent}
+        onBatchDeleteStudents={handleBatchDeleteStudents}
+        onEditStudent={handleOpenEdit}
+      />
 
       {/* Edit Student Modal */}
       <EditStudentModal
@@ -151,6 +138,6 @@ export default function StudentsRecordsPage() {
           fetchStats();
         }}
       />
-    </div>
+    </main>
   );
 }

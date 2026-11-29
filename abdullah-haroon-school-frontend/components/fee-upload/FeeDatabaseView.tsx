@@ -4,6 +4,8 @@ import React, { useState } from "react";
 import * as XLSX from "xlsx";
 import type { FeeStructureRecord, FeeStatsData } from "../../types/fee";
 import { formatCurrency } from "../../utils/formatters";
+import { ResponsiveTableContainer } from "../common/ResponsiveTableContainer";
+import { PaginationControls } from "../common/PaginationControls";
 
 interface FeeDatabaseViewProps {
   feeList: FeeStructureRecord[];
@@ -179,28 +181,38 @@ export const FeeDatabaseView: React.FC<FeeDatabaseViewProps> = ({
       )}
 
       {/* Table Container */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-        <div className="p-4 border-b border-slate-100 flex items-center justify-between gap-4">
-          <div className="relative flex-1 max-w-sm">
-            <input
-              type="text"
-              placeholder="Search by class name..."
-              value={search}
-              onChange={(e) => onSearchChange(e.target.value)}
-              className="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3 py-2 text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-            />
-            <svg className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-            </svg>
-          </div>
+      <ResponsiveTableContainer
+        headerSlot={
+          <div className="p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="relative flex-1 max-w-sm">
+              <input
+                type="text"
+                placeholder="Search by class name..."
+                value={search}
+                onChange={(e) => onSearchChange(e.target.value)}
+                className="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3 py-2 text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+              />
+              <svg className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              </svg>
+            </div>
 
-          <div className="text-xs text-slate-500">
-            Total Classes: <span className="font-bold text-slate-800">{total}</span>
+            <div className="text-xs text-slate-500">
+              Total Classes: <span className="font-bold text-slate-800">{total}</span>
+            </div>
           </div>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs text-slate-700">
+        }
+        footerSlot={
+          <PaginationControls
+            page={page}
+            totalPages={totalPages}
+            totalItems={total}
+            itemsLabel="classes"
+            onPageChange={onPageChange}
+          />
+        }
+      >
+        <table className="w-full text-left text-xs text-slate-700 min-w-[700px]">
             <thead className="bg-slate-50 text-[11px] font-bold text-slate-500 uppercase tracking-wider border-b border-slate-200">
               <tr>
                 <th className="py-3 px-3 w-10 text-center">
@@ -309,33 +321,7 @@ export const FeeDatabaseView: React.FC<FeeDatabaseViewProps> = ({
               )}
             </tbody>
           </table>
-        </div>
-
-        {/* Pagination Footer */}
-        {totalPages > 1 && (
-          <div className="p-4 border-t border-slate-100 flex items-center justify-between text-xs">
-            <span className="text-slate-500">
-              Page {page} of {totalPages}
-            </span>
-            <div className="flex items-center gap-2">
-              <button
-                disabled={page <= 1}
-                onClick={() => onPageChange(page - 1)}
-                className="px-3 py-1.5 border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
-              >
-                Previous
-              </button>
-              <button
-                disabled={page >= totalPages}
-                onClick={() => onPageChange(page + 1)}
-                className="px-3 py-1.5 border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
-              >
-                Next
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
+      </ResponsiveTableContainer>
     </div>
   );
 };

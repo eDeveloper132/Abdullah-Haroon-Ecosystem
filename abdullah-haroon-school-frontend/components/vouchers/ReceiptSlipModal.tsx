@@ -23,10 +23,10 @@ export const ReceiptSlipModal: React.FC<ReceiptSlipModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
-      <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full border border-slate-200 overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/50 backdrop-blur-xs">
+      <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full max-h-[92vh] overflow-y-auto border border-slate-200">
         {/* Modal Header */}
-        <div className="px-6 py-4 bg-slate-900 text-white flex items-center justify-between print:hidden">
+        <div className="px-4 sm:px-6 py-4 bg-slate-900 text-white flex items-center justify-between print:hidden">
           <div>
             <h3 className="text-base font-bold">Official Payment Receipt</h3>
             <p className="text-xs text-slate-400">Receipt #{voucher.receipt_no}</p>
@@ -51,7 +51,7 @@ export const ReceiptSlipModal: React.FC<ReceiptSlipModalProps> = ({
         </div>
 
         {/* Printable Slip Body */}
-        <div className="p-6 bg-white space-y-4 text-slate-800 text-xs">
+        <div className="p-4 sm:p-6 bg-white space-y-4 text-slate-800 text-xs">
           <div className="text-center border-b pb-3 border-slate-200">
             <h2 className="text-base font-black uppercase tracking-wider text-slate-900">
               Haji Abdullah Haroon School

@@ -3,6 +3,8 @@
 import React, { useState } from "react";
 import * as XLSX from "xlsx";
 import type { StudentRecord, StudentStatsData } from "../../types/student";
+import { ResponsiveTableContainer } from "../common/ResponsiveTableContainer";
+import { PaginationControls } from "../common/PaginationControls";
 
 interface StudentDatabaseViewProps {
   students: StudentRecord[];
@@ -191,51 +193,61 @@ export const StudentDatabaseView: React.FC<StudentDatabaseViewProps> = ({
       )}
 
       {/* Search & Records Table Container */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-        <div className="p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex flex-1 items-center gap-3 max-w-lg">
-            <div className="relative flex-1">
-              <input
-                type="text"
-                placeholder="Search GR #, student name, father name..."
-                value={search}
-                onChange={(e) => onSearchChange(e.target.value)}
-                className="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3 py-2 text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
-              />
-              <svg className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-              </svg>
+      <ResponsiveTableContainer
+        headerSlot={
+          <div className="p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex flex-1 items-center gap-3 max-w-lg">
+              <div className="relative flex-1">
+                <input
+                  type="text"
+                  placeholder="Search GR #, student name, father name..."
+                  value={search}
+                  onChange={(e) => onSearchChange(e.target.value)}
+                  className="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3 py-2 text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                />
+                <svg className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                </svg>
+              </div>
+
+              <select
+                value={selectedClass}
+                onChange={(e) => setSelectedClass(e.target.value)}
+                className="text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-medium text-slate-800"
+              >
+                <option value="all">All Classes</option>
+                <option value="Nursery">Nursery</option>
+                <option value="Prep">Prep</option>
+                <option value="Class 1">Class 1</option>
+                <option value="Class 2">Class 2</option>
+                <option value="Class 3">Class 3</option>
+                <option value="Class 4">Class 4</option>
+                <option value="Class 5">Class 5</option>
+                <option value="Class 6">Class 6</option>
+                <option value="Class 7">Class 7</option>
+                <option value="Class 8">Class 8</option>
+                <option value="Class 9">Class 9</option>
+                <option value="Class 10">Class 10</option>
+              </select>
             </div>
 
-            <select
-              value={selectedClass}
-              onChange={(e) => setSelectedClass(e.target.value)}
-              className="text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-medium text-slate-800"
-            >
-              <option value="all">All Classes</option>
-              <option value="Nursery">Nursery</option>
-              <option value="Prep">Prep</option>
-              <option value="Class 1">Class 1</option>
-              <option value="Class 2">Class 2</option>
-              <option value="Class 3">Class 3</option>
-              <option value="Class 4">Class 4</option>
-              <option value="Class 5">Class 5</option>
-              <option value="Class 6">Class 6</option>
-              <option value="Class 7">Class 7</option>
-              <option value="Class 8">Class 8</option>
-              <option value="Class 9">Class 9</option>
-              <option value="Class 10">Class 10</option>
-            </select>
+            <div className="text-xs text-slate-500">
+              Total Students: <span className="font-bold text-slate-800">{total}</span>
+            </div>
           </div>
-
-          <div className="text-xs text-slate-500">
-            Total Students: <span className="font-bold text-slate-800">{total}</span>
-          </div>
-        </div>
-
+        }
+        footerSlot={
+          <PaginationControls
+            page={page}
+            totalPages={totalPages}
+            totalItems={total}
+            itemsLabel="students"
+            onPageChange={onPageChange}
+          />
+        }
+      >
         {/* Database Table */}
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs text-slate-700">
+        <table className="w-full text-left text-xs text-slate-700 min-w-[700px]">
             <thead className="bg-slate-50 text-[11px] font-bold text-slate-500 uppercase tracking-wider border-b border-slate-200">
               <tr>
                 <th className="py-3 px-3 w-10 text-center">
@@ -364,33 +376,7 @@ export const StudentDatabaseView: React.FC<StudentDatabaseViewProps> = ({
               )}
             </tbody>
           </table>
-        </div>
-
-        {/* Pagination Footer */}
-        {totalPages > 1 && (
-          <div className="p-4 border-t border-slate-100 flex items-center justify-between text-xs">
-            <span className="text-slate-500">
-              Page {page} of {totalPages}
-            </span>
-            <div className="flex items-center gap-2">
-              <button
-                disabled={page <= 1}
-                onClick={() => onPageChange(page - 1)}
-                className="px-3 py-1.5 border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
-              >
-                Previous
-              </button>
-              <button
-                disabled={page >= totalPages}
-                onClick={() => onPageChange(page + 1)}
-                className="px-3 py-1.5 border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
-              >
-                Next
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
+        </ResponsiveTableContainer>
     </div>
   );
 };

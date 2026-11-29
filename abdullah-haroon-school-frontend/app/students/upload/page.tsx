@@ -6,7 +6,7 @@ import * as XLSX from "xlsx";
 import type { ParsedStudentRow, StudentPayload } from "../../../types/student";
 import { parseStudentWorksheet, downloadStudentTemplate } from "../../../utils/excelParser";
 import { uploadStudentApi } from "../../../services/api/studentApi";
-import { Navbar } from "../../../components/common/Navbar";
+import { PageHeader } from "../../../components/common/PageHeader";
 import { StudentDropzone } from "../../../components/student-upload/StudentDropzone";
 import { StudentStatsPanel } from "../../../components/student-upload/StudentStatsPanel";
 import { StudentActionButtons } from "../../../components/student-upload/StudentActionButtons";
@@ -158,50 +158,39 @@ export default function StudentUploadPage() {
   const progressPercent = totalRows > 0 ? Math.round((processedCount / totalRows) * 100) : 0;
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-zinc-100 to-emerald-50/20 text-slate-900">
-      <Navbar />
-
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-        {/* Top Header & Breadcrumb */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2 text-xs text-slate-500 mb-1">
-              <Link href="/" className="hover:text-slate-800">Dashboard</Link>
-              <span>/</span>
-              <Link href="/students" className="hover:text-slate-800">Students</Link>
-              <span>/</span>
-              <span className="text-slate-800 font-semibold">Upload</span>
-            </div>
-            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
-              Student Admissions Upload Portal
-            </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Choose your preferred upload option to add students to the school system.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
+    <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+      <PageHeader
+        title="Student Admissions Upload Portal"
+        subtitle="Choose your preferred upload option to add students to the school system."
+        breadcrumbs={[
+          { label: "Dashboard", href: "/" },
+          { label: "Students", href: "/students" },
+          { label: "Upload" },
+        ]}
+        actions={
+          <>
             <button
               onClick={downloadStudentTemplate}
-              className="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-xs font-semibold transition-all shadow-2xs flex items-center gap-2 cursor-pointer"
+              className="w-full sm:w-auto px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-xs font-semibold transition-all shadow-2xs flex items-center justify-center gap-2 cursor-pointer active:scale-95"
             >
               <svg className="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
               </svg>
-              Download Sample Excel
+              <span>Download Sample Excel</span>
             </button>
 
             <Link
               href="/students"
-              className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-2 cursor-pointer"
+              className="w-full sm:w-auto px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-2 cursor-pointer active:scale-95"
             >
               <span>View All Students</span>
               <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M14 5l7 7m0 0l-7 7m7-7H3" />
               </svg>
             </Link>
-          </div>
-        </div>
+          </>
+        }
+      />
 
         {/* Upload Method Selector Tabs */}
         <div className="bg-white p-1.5 rounded-2xl border border-slate-200 shadow-xs inline-flex flex-wrap gap-1">
@@ -334,6 +323,5 @@ export default function StudentUploadPage() {
           </div>
         )}
       </main>
-    </div>
   );
 }

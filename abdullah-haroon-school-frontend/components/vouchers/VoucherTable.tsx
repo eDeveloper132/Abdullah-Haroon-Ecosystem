@@ -4,6 +4,8 @@ import React, { useState } from "react";
 import * as XLSX from "xlsx";
 import type { FeeVoucherRecord } from "../../types/voucher";
 import { formatCurrency } from "../../utils/formatters";
+import { ResponsiveTableContainer } from "../common/ResponsiveTableContainer";
+import { PaginationControls } from "../common/PaginationControls";
 
 interface VoucherTableProps {
   vouchers: FeeVoucherRecord[];
@@ -137,9 +139,20 @@ export const VoucherTable: React.FC<VoucherTableProps> = ({
         </button>
       </div>
 
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs text-slate-700">
+      <ResponsiveTableContainer
+        footerSlot={
+          onPageChange && (
+            <PaginationControls
+              page={page}
+              totalPages={totalPages}
+              totalItems={total}
+              itemsLabel="vouchers"
+              onPageChange={onPageChange}
+            />
+          )
+        }
+      >
+        <table className="w-full text-left text-xs text-slate-700 min-w-[850px]">
             <thead className="bg-slate-50 text-[11px] font-bold text-slate-500 uppercase tracking-wider border-b border-slate-200">
               <tr>
                 <th className="py-3 px-3 w-10 text-center">
@@ -285,34 +298,7 @@ export const VoucherTable: React.FC<VoucherTableProps> = ({
               )}
             </tbody>
           </table>
-        </div>
-
-        {/* Pagination Footer */}
-        {totalPages > 1 && onPageChange && (
-          <div className="p-3.5 border-t border-slate-100 flex items-center justify-between text-xs bg-slate-50/50">
-            <span className="text-slate-500">
-              Page <span className="font-semibold text-slate-800">{page}</span> of{" "}
-              <span className="font-semibold text-slate-800">{totalPages}</span> (Total {total} Vouchers)
-            </span>
-            <div className="flex items-center gap-2">
-              <button
-                disabled={page <= 1}
-                onClick={() => onPageChange(page - 1)}
-                className="px-3 py-1.5 border border-slate-200 rounded-lg text-slate-700 hover:bg-white disabled:opacity-40 cursor-pointer text-xs font-medium"
-              >
-                Previous
-              </button>
-              <button
-                disabled={page >= totalPages}
-                onClick={() => onPageChange(page + 1)}
-                className="px-3 py-1.5 border border-slate-200 rounded-lg text-slate-700 hover:bg-white disabled:opacity-40 cursor-pointer text-xs font-medium"
-              >
-                Next
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
+      </ResponsiveTableContainer>
     </div>
   );
 };

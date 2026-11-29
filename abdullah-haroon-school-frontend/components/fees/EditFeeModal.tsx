@@ -54,9 +54,9 @@ export const EditFeeModal: React.FC<EditFeeModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
-      <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full border border-slate-200 overflow-hidden">
-        <div className="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/50 backdrop-blur-xs">
+      <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-[90vh] overflow-y-auto border border-slate-200">
+        <div className="px-4 sm:px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
           <div>
             <h3 className="text-base font-bold">Edit Fee Structure</h3>
             <p className="text-xs text-slate-400">Class: {feeStructure.class_name}</p>
@@ -69,7 +69,7 @@ export const EditFeeModal: React.FC<EditFeeModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+        <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-4">
           {error && (
             <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700">
               {error}
@@ -87,7 +87,7 @@ export const EditFeeModal: React.FC<EditFeeModalProps> = ({
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1">Monthly Tuition (PKR) *</label>
               <input

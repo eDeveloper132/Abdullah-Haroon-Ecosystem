@@ -9,7 +9,7 @@ import {
   deleteFeeStructureApi,
   batchDeleteFeeStructuresApi,
 } from "../../services/api/feeApi";
-import { Navbar } from "../../components/common/Navbar";
+import { PageHeader } from "../../components/common/PageHeader";
 import { FeeDatabaseView } from "../../components/fee-upload/FeeDatabaseView";
 import { EditFeeModal } from "../../components/fees/EditFeeModal";
 
@@ -83,65 +83,52 @@ export default function FeesRecordsPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-zinc-100 to-emerald-50/20 text-slate-900">
-      <Navbar />
+    <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+      {/* Top Header & Breadcrumb */}
+      <PageHeader
+        title="Class Fee Structures"
+        subtitle="View, search, edit, batch delete and export class tuition rates, due dates and late fee penalties."
+        breadcrumbs={[
+          { label: "Dashboard", href: "/" },
+          { label: "Class Fees", href: "/fees" },
+          { label: "Records" },
+        ]}
+        actions={
+          <Link
+            href="/fees/upload"
+            className="w-full sm:w-auto px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-emerald-600/20 flex items-center justify-center gap-2 cursor-pointer active:scale-95"
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" />
+            </svg>
+            <span>Upload / Add Fee Structure</span>
+          </Link>
+        }
+      />
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-        {/* Top Header & Breadcrumb */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2 text-xs text-slate-500 mb-1">
-              <Link href="/" className="hover:text-slate-800">Dashboard</Link>
-              <span>/</span>
-              <span className="text-slate-800 font-semibold">Class Fees</span>
-              <span>/</span>
-              <span>Records</span>
-            </div>
-            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
-              Class Fee Structures
-            </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              View, search, edit, batch delete and export class rates and penalty policies.
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <Link
-              href="/fees/upload"
-              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-emerald-600/20 flex items-center gap-2 cursor-pointer"
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" />
-              </svg>
-              Upload / Add Fee Structure
-            </Link>
-          </div>
-        </div>
-
-        {/* Database Table View Component */}
-        <FeeDatabaseView
-          feeList={feeList}
-          total={total}
-          page={page}
-          totalPages={Math.ceil(total / 20) || 1}
-          loading={loading}
-          search={search}
-          stats={stats}
-          deletingId={deletingId}
-          onSearchChange={(q) => {
-            setSearch(q);
-            fetchFeeList(1, q);
-          }}
-          onPageChange={(p) => fetchFeeList(p, search)}
-          onRefresh={() => {
-            fetchFeeList(page, search);
-            fetchFeeStats();
-          }}
-          onDeleteFee={handleDeleteFee}
-          onBatchDeleteFees={handleBatchDeleteFees}
-          onEditFee={handleOpenEdit}
-        />
-      </main>
+      {/* Database Table View Component */}
+      <FeeDatabaseView
+        feeList={feeList}
+        total={total}
+        page={page}
+        totalPages={Math.ceil(total / 20) || 1}
+        loading={loading}
+        search={search}
+        stats={stats}
+        deletingId={deletingId}
+        onSearchChange={(q) => {
+          setSearch(q);
+          fetchFeeList(1, q);
+        }}
+        onPageChange={(p) => fetchFeeList(p, search)}
+        onRefresh={() => {
+          fetchFeeList(page, search);
+          fetchFeeStats();
+        }}
+        onDeleteFee={handleDeleteFee}
+        onBatchDeleteFees={handleBatchDeleteFees}
+        onEditFee={handleOpenEdit}
+      />
 
       {/* Edit Fee Structure Modal */}
       <EditFeeModal
@@ -153,6 +140,6 @@ export default function FeesRecordsPage() {
           fetchFeeStats();
         }}
       />
-    </div>
+    </main>
   );
 }

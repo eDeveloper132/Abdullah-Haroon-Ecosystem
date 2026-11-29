@@ -11,7 +11,6 @@ import {
   reverseFeeApi,
   getReceiptsApi,
 } from "../../services/api/voucherApi";
-import { Navbar } from "../../components/common/Navbar";
 import { VoucherStatsCards } from "../../components/vouchers/VoucherStatsCards";
 import { VoucherTable } from "../../components/vouchers/VoucherTable";
 import { Voucher3PartStrip } from "../../components/vouchers/Voucher3PartStrip";
@@ -214,13 +213,8 @@ export default function VouchersPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-zinc-100 to-emerald-50/20 text-slate-900">
-      <div className="print:hidden">
-        <Navbar />
-      </div>
-
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-        {/* Top Title & Quick Actions */}
+    <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+      {/* Top Title & Quick Actions */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 print:hidden">
           <div>
             <h2 className="text-xl font-bold tracking-tight text-slate-900">
@@ -468,7 +462,6 @@ export default function VouchersPage() {
             onReversePayment={handleReversePayment}
           />
         )}
-      </main>
 
       {/* Fee Collection & Digital Receipt Modal */}
       <FeeCollectionModal
@@ -499,6 +492,6 @@ export default function VouchersPage() {
           loadStats();
         }}
       />
-    </div>
+    </main>
   );
 }
