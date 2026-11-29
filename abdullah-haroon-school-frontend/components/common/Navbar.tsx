@@ -15,6 +15,47 @@ export const Navbar = () => {
     setMobileMenuOpen(false);
   }, [pathname]);
 
+  const handleLogout = async () => {
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+    } catch (err) {
+      console.error("Logout request error:", err);
+    }
+    window.location.href = "/login";
+  };
+
+  // If on login page, show minimal security header
+  if (pathname === "/login") {
+    return (
+      <header className="border-b border-slate-200/90 bg-white/95 backdrop-blur-md sticky top-0 z-40 shadow-xs print:hidden">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="h-16 flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-600 via-teal-700 to-indigo-800 flex items-center justify-center text-white font-black text-sm shadow-md shadow-emerald-500/20">
+                AH
+              </div>
+              <div>
+                <h1 className="text-sm sm:text-base font-black tracking-tight text-slate-900 leading-tight">
+                  Abdullah Haroon School
+                </h1>
+                <p className="text-[10px] text-slate-500 font-medium tracking-wide">
+                  Fee & Student Ecosystem
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold">
+                <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
+                Access Restricted
+              </span>
+            </div>
+          </div>
+        </div>
+      </header>
+    );
+  }
+
   const isStudentActive = pathname.startsWith("/students") || pathname === "/upload";
   const isFeeActive = pathname.startsWith("/fees") || pathname === "/fee-upload";
   const isVoucherActive = pathname.startsWith("/vouchers");
@@ -245,10 +286,34 @@ export const Navbar = () => {
               </svg>
               <span>Audit</span>
             </Link>
+
+            {/* Logout Action */}
+            <div className="h-5 w-px bg-slate-200 mx-1" />
+            <button
+              onClick={handleLogout}
+              className="px-2.5 py-1.5 rounded-xl text-xs font-semibold text-rose-700 hover:bg-rose-50 hover:border-rose-300 border border-rose-200 transition-all flex items-center gap-1.5 cursor-pointer active:scale-95"
+              title="End active session and logout"
+            >
+              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+              </svg>
+              <span>Logout</span>
+            </button>
           </nav>
 
           {/* Mobile Menu Hamburger Button (visible on mobile/tablet) */}
-          <div className="md:hidden flex items-center">
+          <div className="md:hidden flex items-center gap-2">
+            <button
+              onClick={handleLogout}
+              className="p-2 rounded-xl text-rose-700 hover:bg-rose-50 border border-rose-200 transition-all cursor-pointer"
+              aria-label="Log out session"
+              title="Log Out"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+              </svg>
+            </button>
+
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               className="p-2.5 rounded-xl text-slate-700 hover:bg-slate-100 active:scale-95 transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
@@ -435,7 +500,7 @@ export const Navbar = () => {
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
               </svg>
-              <span>Teacher Daily Attendance</span>
+              <span>Attendance Portal</span>
             </Link>
 
             {/* Accounts Link */}
@@ -469,6 +534,19 @@ export const Navbar = () => {
               </svg>
               <span>Audit Trail & Activity</span>
             </Link>
+
+            {/* Mobile Logout Button */}
+            <div className="pt-2 border-t border-slate-200/80">
+              <button
+                onClick={handleLogout}
+                className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition-all cursor-pointer"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+                </svg>
+                <span>Log Out Active Session</span>
+              </button>
+            </div>
           </div>
         )}
       </div>

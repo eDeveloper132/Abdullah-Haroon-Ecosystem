@@ -2,9 +2,21 @@
 
 import React from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 
 export const Footer = () => {
+  const pathname = usePathname();
   const currentYear = new Date().getFullYear();
+
+  if (pathname === "/login") {
+    return (
+      <footer className="border-t border-slate-200/70 bg-white/60 text-slate-400 text-xs py-4 text-center print:hidden mt-auto">
+        <p className="text-[11px]">
+          © {currentYear} Haji Abdullah Haroon School Ecosystem. Restricted Access.
+        </p>
+      </footer>
+    );
+  }
 
   return (
     <footer className="border-t border-slate-200/90 bg-white/95 text-slate-600 text-xs print:hidden mt-auto">
