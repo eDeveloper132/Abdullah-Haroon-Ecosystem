@@ -2,9 +2,9 @@ import mongoose, { Schema, type Document, type Model } from "mongoose";
 
 export interface IAuditLog extends Document {
   action: string;              // e.g. "FEE_COLLECTION", "PAYMENT_REVERSAL", "VOUCHER_GENERATED", "STUDENT_STATUS_TOGGLED", "STUDENT_ADMISSION", "RECORD_DELETED"
-  action_category: string;     // "Financial" | "Billing" | "Student_Lifecycle" | "Administrative" | "Security"
-  entity_type: string;         // "FeePayment" | "FeeVoucher" | "Student" | "FeeStructure"
-  entity_id: string;           // Receipt #, Voucher #, GR #, or Mongo ID
+  action_category: string;     // "Financial" | "Billing" | "Student_Lifecycle" | "Administrative" | "Security" | "Faculty" | "Attendance" | "Payroll"
+  entity_type: string;         // "FeePayment" | "FeeVoucher" | "Student" | "FeeStructure" | "Teacher" | "Attendance" | "StudentAttendance" | "SalarySlip" | "SchoolExpense"
+  entity_id: string;           // Receipt #, Voucher #, GR #, Teacher ID, Slip #, EXP #, or Mongo ID
   student_gr?: string;
   student_name?: string;
   class_name?: string;
@@ -33,7 +33,16 @@ const AuditLogSchema: Schema<IAuditLog> = new Schema(
       required: true,
       index: true,
       default: "Administrative",
-      enum: ["Financial", "Billing", "Student_Lifecycle", "Administrative", "Security"],
+      enum: [
+        "Financial",
+        "Billing",
+        "Student_Lifecycle",
+        "Administrative",
+        "Security",
+        "Faculty",
+        "Attendance",
+        "Payroll",
+      ],
     },
     entity_type: {
       type: String,

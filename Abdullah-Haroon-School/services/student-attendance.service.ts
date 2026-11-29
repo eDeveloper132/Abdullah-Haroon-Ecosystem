@@ -150,6 +150,28 @@ export const markClassStudentAttendance = async (
     }
   }
 
+  // Record audit log
+  if (savedRecords.length > 0) {
+    recordAuditEvent({
+      action: "STUDENT_ATTENDANCE_MARKED",
+      action_category: "Attendance",
+      entity_type: "StudentAttendance",
+      entity_id: `STD-ATT-${date}-${className}`,
+      class_name: className,
+      operator_name: marked_by,
+      operator_id: "USR-102",
+      description: `Daily student roll call for "${className}": ${savedRecords.length} student(s) recorded for date ${date}.`,
+      severity: "Success",
+      details: {
+        date,
+        class_name: className,
+        totalMarked: savedRecords.length,
+        presentCount: savedRecords.filter((r) => r.status === "Present").length,
+        absentCount: savedRecords.filter((r) => r.status === "Absent").length,
+      },
+    }).catch(() => {});
+  }
+
   return {
     success: true,
     message: `Attendance for ${savedRecords.length} student(s) recorded for ${date}.`,

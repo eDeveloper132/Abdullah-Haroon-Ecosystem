@@ -8,7 +8,10 @@ export type AuditActionCategory =
   | "Billing"
   | "Student_Lifecycle"
   | "Administrative"
-  | "Security";
+  | "Security"
+  | "Faculty"
+  | "Attendance"
+  | "Payroll";
 
 export type AuditSeverity = "Info" | "Success" | "Warning" | "Critical";
 

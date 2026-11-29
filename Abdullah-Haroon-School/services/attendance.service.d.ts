@@ -22,11 +22,11 @@ export interface TeacherAttendanceUploadItem {
  * Batch mark or update daily attendance for a specific date
  */
 export declare const markDailyAttendance: (date: string, entries: AttendanceEntry[], marked_by?: string) => Promise<{
-    count?: never;
-    data?: never;
     success: boolean;
     message: string;
     date?: never;
+    count?: never;
+    data?: never;
 } | {
     success: boolean;
     message: string;
@@ -38,13 +38,13 @@ export declare const markDailyAttendance: (date: string, entries: AttendanceEntr
  * Bulk upload teacher attendance records via Excel import
  */
 export declare const batchUploadAttendance: (entries: TeacherAttendanceUploadItem[], marked_by?: string) => Promise<{
-    total?: never;
-    errors?: never;
     success: boolean;
     message: string;
     count: number;
+    total?: never;
     successCount?: never;
     skippedCount?: never;
+    errors?: never;
 } | {
     count?: never;
     success: boolean;

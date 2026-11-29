@@ -82,6 +82,26 @@ export const markDailyAttendance = async (
     }
   }
 
+  // Record audit log
+  if (results.length > 0) {
+    recordAuditEvent({
+      action: "TEACHER_ATTENDANCE_MARKED",
+      action_category: "Attendance",
+      entity_type: "Attendance",
+      entity_id: `TCH-ATT-${date}`,
+      operator_name: marked_by,
+      operator_id: "USR-102",
+      description: `Daily faculty roll call: ${results.length} teacher(s) recorded for date ${date}.`,
+      severity: "Success",
+      details: {
+        date,
+        totalMarked: results.length,
+        presentCount: results.filter((r) => r.status === "Present").length,
+        absentCount: results.filter((r) => r.status === "Absent").length,
+      },
+    }).catch(() => {});
+  }
+
   return {
     success: true,
     message: `Attendance for ${results.length} teacher(s) successfully recorded for ${date}.`,

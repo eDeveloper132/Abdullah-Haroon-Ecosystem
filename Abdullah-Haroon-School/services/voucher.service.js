@@ -149,6 +149,28 @@ export const generateMonthlyVouchers = async (options = {}) => {
         regularCount++;
         totalBilledAmount += total_payable;
     }
+    // Audit event for batch vouchers generation
+    if (generatedCount > 0) {
+        recordAuditEvent({
+            action: "BATCH_VOUCHERS_GENERATED",
+            action_category: "Billing",
+            entity_type: "FeeVoucher",
+            entity_id: `VCH-${billingMonth.replace("-", "")}`,
+            amount: totalBilledAmount,
+            operator_name: "Miss Hina",
+            operator_id: userId,
+            description: `Monthly billing: ${generatedCount} vouchers generated for ${billingMonth}. Total billed: PKR ${totalBilledAmount} (${exemptCount} exempt, ${skippedCount} skipped).`,
+            severity: "Success",
+            details: {
+                billingMonth,
+                generatedCount,
+                skippedCount,
+                exemptCount,
+                regularCount,
+                totalBilledAmount,
+            },
+        }).catch(() => { });
+    }
     return {
         billingMonth,
         totalActiveStudents: activeStudents.length,
@@ -463,6 +485,21 @@ export const deleteVoucherById = async (idOrVoucherNo) => {
             data: null,
         };
     }
+    recordAuditEvent({
+        action: "VOUCHER_DELETED",
+        action_category: "Billing",
+        entity_type: "FeeVoucher",
+        entity_id: deleted.voucher_no,
+        student_gr: deleted.gr_number,
+        student_name: deleted.student_name,
+        class_name: deleted.class_name,
+        amount: deleted.total_payable || deleted.monthly_fee || 0,
+        operator_name: "Miss Hina",
+        operator_id: "USR-102",
+        description: `Billing voucher #${deleted.voucher_no} deleted for ${deleted.student_name} (GR #${deleted.gr_number}).`,
+        severity: "Warning",
+        details: { voucher_no: deleted.voucher_no, billing_month: deleted.billing_month },
+    }).catch(() => { });
     return {
         success: true,
         message: `Voucher #${deleted.voucher_no} for ${deleted.student_name} (${deleted.gr_number}) successfully deleted.`,
@@ -488,6 +525,19 @@ export const batchDeleteVouchers = async (idsOrVoucherNos) => {
             { voucher_no: { $in: voucherNos } },
         ],
     });
+    if (result.deletedCount && result.deletedCount > 0) {
+        recordAuditEvent({
+            action: "VOUCHER_BATCH_DELETED",
+            action_category: "Billing",
+            entity_type: "FeeVoucher",
+            entity_id: `BATCH-VCH-DEL-${Date.now()}`,
+            operator_name: "Miss Hina",
+            operator_id: "USR-102",
+            description: `Bulk deletion: ${result.deletedCount} billing voucher(s) permanently removed.`,
+            severity: "Critical",
+            details: { deletedCount: result.deletedCount },
+        }).catch(() => { });
+    }
     return {
         success: true,
         deletedCount: result.deletedCount || 0,

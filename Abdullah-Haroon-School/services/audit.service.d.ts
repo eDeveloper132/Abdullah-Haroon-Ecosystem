@@ -1,7 +1,7 @@
 import { type IAuditLog } from "../models/audit.model.js";
 export interface LogAuditParams {
     action: string;
-    action_category: "Financial" | "Billing" | "Student_Lifecycle" | "Administrative" | "Security";
+    action_category: "Financial" | "Billing" | "Student_Lifecycle" | "Administrative" | "Security" | "Faculty" | "Attendance" | "Payroll" | string;
     entity_type: string;
     entity_id: string;
     student_gr?: string;
@@ -115,7 +115,7 @@ export declare const fetchAuditLogs: (params?: FetchAuditLogsParams) => Promise<
     operators: string[];
 }>;
 /**
- * Aggregate comprehensive audit statistics & financial volume
+ * Aggregate comprehensive audit statistics & financial volume across entire school ecosystem
  */
 export declare const fetchAuditStats: () => Promise<{
     totalEvents: number;
@@ -123,6 +123,8 @@ export declare const fetchAuditStats: () => Promise<{
     totalTransactions: number;
     totalFinancialVolume: any;
     totalCollectedVolume: any;
+    totalSalaryDisbursed: any;
+    totalExpensesVolume: any;
     financialEvents: number;
     reversalCount: any;
     reversalsCount: any;
@@ -133,6 +135,9 @@ export declare const fetchAuditStats: () => Promise<{
     totalRegisteredStudents: number;
     activeStudents: number;
     leftStudents: number;
+    totalTeachers: number;
+    activeTeachers: number;
+    totalAttendanceAudited: number;
     activeStaffCount: number;
     staffBreakdown: {
         name: any;

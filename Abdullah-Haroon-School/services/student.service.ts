@@ -133,6 +133,24 @@ export const saveStudentOrSkip = async (
   try {
     const newStudent = new Student(studentData);
     const saved = await newStudent.save();
+
+    // Record audit event for admission
+    recordAuditEvent({
+      action: "STUDENT_ADMISSION",
+      action_category: "Student_Lifecycle",
+      entity_type: "Student",
+      entity_id: saved.gr_number,
+      student_gr: saved.gr_number,
+      student_name: saved.student_name,
+      class_name: saved.class_name,
+      amount: saved.monthly_fee || 0,
+      operator_name: "Miss Hina",
+      operator_id: "USR-102",
+      description: `New student admitted: ${saved.student_name} (GR #${saved.gr_number}) into ${saved.class_name} with monthly fee PKR ${saved.monthly_fee}.`,
+      severity: "Success",
+      details: { gr_number: saved.gr_number, class_name: saved.class_name, student_type: saved.student_type },
+    }).catch(() => {});
+
     return {
       action: "created",
       isDuplicate: false,
@@ -198,6 +216,26 @@ export const processBatchStudents = async (items: any[]): Promise<BatchProcessRe
         error: err.message || "Failed to save student",
       });
     }
+  }
+
+  // Audit log for bulk student import
+  if (results.successCount > 0) {
+    recordAuditEvent({
+      action: "STUDENT_BATCH_IMPORT",
+      action_category: "Student_Lifecycle",
+      entity_type: "Student",
+      entity_id: `BATCH-STD-${Date.now()}`,
+      operator_name: "Miss Hina",
+      operator_id: "USR-102",
+      description: `Excel batch import: ${results.successCount} student(s) imported, ${results.skippedCount} skipped, ${results.failCount} failed.`,
+      severity: "Success",
+      details: {
+        total: results.total,
+        successCount: results.successCount,
+        skippedCount: results.skippedCount,
+        failCount: results.failCount,
+      },
+    }).catch(() => {});
   }
 
   return results;
@@ -542,6 +580,20 @@ export const batchDeleteStudents = async (idsOrGrs: string[]) => {
       { gr_number: { $in: grNumbers } },
     ],
   });
+
+  if (result.deletedCount && result.deletedCount > 0) {
+    recordAuditEvent({
+      action: "STUDENT_BATCH_DELETED",
+      action_category: "Administrative",
+      entity_type: "Student",
+      entity_id: `BATCH-DEL-${Date.now()}`,
+      operator_name: "Miss Hina",
+      operator_id: "USR-102",
+      description: `Bulk deletion: ${result.deletedCount} student record(s) permanently removed.`,
+      severity: "Critical",
+      details: { requestedCount: idsOrGrs.length, deletedCount: result.deletedCount },
+    }).catch(() => {});
+  }
 
   return {
     success: true,

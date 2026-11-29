@@ -1,4 +1,5 @@
 import { FeeStructure, type IFeeStructure } from "../models/fee.model.js";
+import { recordAuditEvent } from "./audit.service.js";
 import { escapeRegex, parseBoolean, parseDate, parseNumber } from "../utils/parsers.js";
 
 export interface SanitizedFeeInput {
@@ -91,6 +92,21 @@ export const saveFeeOrSkip = async (feeData: SanitizedFeeInput): Promise<FeeProc
   try {
     const newFee = new FeeStructure(feeData);
     const saved = await newFee.save();
+
+    recordAuditEvent({
+      action: "FEE_STRUCTURE_CREATED",
+      action_category: "Billing",
+      entity_type: "FeeStructure",
+      entity_id: saved.class_name,
+      class_name: saved.class_name,
+      amount: saved.monthly_tuition_fee,
+      operator_name: "Miss Hina",
+      operator_id: "USR-102",
+      description: `Class fee structure created for "${saved.class_name}" (Tuition: PKR ${saved.monthly_tuition_fee}, Admission: PKR ${saved.admission_fee}).`,
+      severity: "Success",
+      details: { class_name: saved.class_name, monthly_tuition_fee: saved.monthly_tuition_fee, admission_fee: saved.admission_fee },
+    }).catch(() => {});
+
     return {
       action: "created",
       isDuplicate: false,
@@ -157,6 +173,21 @@ export const processBatchFees = async (items: any[]): Promise<BatchFeeResult> =>
     }
   }
 
+  // Audit log for bulk fee structure import
+  if (results.successCount > 0) {
+    recordAuditEvent({
+      action: "FEE_STRUCTURE_BATCH_IMPORT",
+      action_category: "Billing",
+      entity_type: "FeeStructure",
+      entity_id: `BATCH-FEE-${Date.now()}`,
+      operator_name: "Miss Hina",
+      operator_id: "USR-102",
+      description: `Bulk fee structure upload: ${results.successCount} class structure(s) configured, ${results.skippedCount} skipped.`,
+      severity: "Success",
+      details: { total: results.total, successCount: results.successCount, skippedCount: results.skippedCount },
+    }).catch(() => {});
+  }
+
   return results;
 };
 
@@ -210,6 +241,19 @@ export const deleteFeeById = async (idOrClass: string) => {
     };
   }
 
+  recordAuditEvent({
+    action: "FEE_STRUCTURE_DELETED",
+    action_category: "Billing",
+    entity_type: "FeeStructure",
+    entity_id: deleted.class_name,
+    class_name: deleted.class_name,
+    operator_name: "Miss Hina",
+    operator_id: "USR-102",
+    description: `Fee structure for class "${deleted.class_name}" removed from system.`,
+    severity: "Warning",
+    details: { class_name: deleted.class_name },
+  }).catch(() => {});
+
   return {
     success: true,
     message: `Fee structure for class "${deleted.class_name}" successfully deleted.`,
@@ -255,6 +299,20 @@ export const updateFeeById = async (idOrClass: string, updates: any) => {
     };
   }
 
+  recordAuditEvent({
+    action: "FEE_STRUCTURE_UPDATED",
+    action_category: "Billing",
+    entity_type: "FeeStructure",
+    entity_id: updated.class_name,
+    class_name: updated.class_name,
+    amount: updated.monthly_tuition_fee,
+    operator_name: "Miss Hina",
+    operator_id: "USR-102",
+    description: `Fee structure for class "${updated.class_name}" updated. Monthly tuition: PKR ${updated.monthly_tuition_fee}.`,
+    severity: "Info",
+    details: updates,
+  }).catch(() => {});
+
   return {
     success: true,
     message: `Fee structure for class "${updated.class_name}" successfully updated.`,
@@ -283,6 +341,20 @@ export const batchDeleteFees = async (idsOrClasses: string[]) => {
       { class_name: { $in: classNames } },
     ],
   });
+
+  if (result.deletedCount && result.deletedCount > 0) {
+    recordAuditEvent({
+      action: "FEE_STRUCTURE_BATCH_DELETED",
+      action_category: "Billing",
+      entity_type: "FeeStructure",
+      entity_id: `BATCH-FEE-DEL-${Date.now()}`,
+      operator_name: "Miss Hina",
+      operator_id: "USR-102",
+      description: `Bulk deletion: ${result.deletedCount} class fee structure(s) deleted.`,
+      severity: "Critical",
+      details: { deletedCount: result.deletedCount },
+    }).catch(() => {});
+  }
 
   return {
     success: true,

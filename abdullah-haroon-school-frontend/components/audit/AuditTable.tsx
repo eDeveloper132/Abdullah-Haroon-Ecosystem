@@ -36,6 +36,12 @@ export const AuditTable: React.FC<AuditTableProps> = ({
         return "bg-slate-100 text-slate-800 border-slate-200";
       case "security":
         return "bg-amber-50 text-amber-800 border-amber-200";
+      case "faculty":
+        return "bg-indigo-50 text-indigo-800 border-indigo-200";
+      case "attendance":
+        return "bg-teal-50 text-teal-800 border-teal-200";
+      case "payroll":
+        return "bg-cyan-50 text-cyan-800 border-cyan-200";
       default:
         return "bg-slate-50 text-slate-700 border-slate-200";
     }

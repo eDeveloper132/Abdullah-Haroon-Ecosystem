@@ -2,10 +2,25 @@ import { AuditLog, type IAuditLog } from "../models/audit.model.js";
 import { FeePayment } from "../models/payment.model.js";
 import { FeeVoucher } from "../models/voucher.model.js";
 import { Student } from "../models/student.model.js";
+import { Teacher } from "../models/teacher.model.js";
+import { Attendance } from "../models/attendance.model.js";
+import { StudentAttendance } from "../models/student-attendance.model.js";
+import { Salary } from "../models/salary.model.js";
+import { Expense } from "../models/expense.model.js";
+import { FeeStructure } from "../models/fee.model.js";
 
 export interface LogAuditParams {
   action: string;
-  action_category: "Financial" | "Billing" | "Student_Lifecycle" | "Administrative" | "Security";
+  action_category:
+    | "Financial"
+    | "Billing"
+    | "Student_Lifecycle"
+    | "Administrative"
+    | "Security"
+    | "Faculty"
+    | "Attendance"
+    | "Payroll"
+    | string;
   entity_type: string;
   entity_id: string;
   student_gr?: string;
@@ -117,18 +132,57 @@ export const fetchAuditLogs = async (params: FetchAuditLogsParams = {}) => {
     "Billing",
     "Student_Lifecycle",
     "Administrative",
+    "Faculty",
+    "Attendance",
+    "Payroll",
     "Security",
   ];
   const defaultActions = [
     "FEE_COLLECTION",
     "PAYMENT_REVERSAL",
     "VOUCHER_GENERATED",
+    "BATCH_VOUCHERS_GENERATED",
+    "VOUCHER_DELETED",
+    "VOUCHER_BATCH_DELETED",
+    "STUDENT_ADMISSION",
+    "STUDENT_BATCH_IMPORT",
+    "STUDENT_UPDATED",
     "STUDENT_LEFT",
     "STUDENT_REACTIVATED",
-    "STUDENT_UPDATED",
     "STUDENT_DELETED",
+    "STUDENT_BATCH_DELETED",
+    "TEACHER_CREATED",
+    "TEACHER_BATCH_UPLOAD",
+    "TEACHER_UPDATED",
+    "TEACHER_LEFT",
+    "TEACHER_REACTIVATED",
+    "TEACHER_DELETED",
+    "TEACHER_ATTENDANCE_MARKED",
+    "TEACHER_ATTENDANCE_EXCEL_UPLOAD",
+    "STUDENT_ATTENDANCE_MARKED",
+    "STUDENT_ATTENDANCE_EXCEL_UPLOAD",
+    "PAYROLL_GENERATED",
+    "SALARY_DISBURSED",
+    "EXPENSE_RECORDED",
+    "EXPENSE_DUE_PAID",
+    "EXPENSE_DELETED",
+    "FEE_STRUCTURE_CREATED",
+    "FEE_STRUCTURE_BATCH_IMPORT",
+    "FEE_STRUCTURE_UPDATED",
+    "FEE_STRUCTURE_DELETED",
+    "FEE_STRUCTURE_BATCH_DELETED",
   ];
   const defaultOperators = ["Miss Hina", "USR-102", "ADMIN"];
+
+  const [dbCategories, dbActions, dbOperators] = await Promise.all([
+    AuditLog.distinct("action_category").catch(() => []),
+    AuditLog.distinct("action").catch(() => []),
+    AuditLog.distinct("operator_name").catch(() => []),
+  ]);
+
+  const allCategories = Array.from(new Set([...defaultCategories, ...dbCategories])).filter(Boolean);
+  const allActions = Array.from(new Set([...defaultActions, ...dbActions])).filter(Boolean);
+  const allOperators = Array.from(new Set([...defaultOperators, ...dbOperators])).filter(Boolean);
 
   // If audit_logs is empty, synthesize dynamically from FeePayment or FeeVoucher
   // without modifying the database (Zero-Sample-Data Policy compliant)
@@ -182,9 +236,9 @@ export const fetchAuditLogs = async (params: FetchAuditLogsParams = {}) => {
         limit,
         totalPages: Math.ceil(paymentCount / limit) || 1,
         count: synthesized.length,
-        categories: defaultCategories,
-        actions: defaultActions,
-        operators: defaultOperators,
+        categories: allCategories,
+        actions: allActions,
+        operators: allOperators,
       };
     }
 
@@ -238,9 +292,9 @@ export const fetchAuditLogs = async (params: FetchAuditLogsParams = {}) => {
       limit,
       totalPages: Math.ceil(voucherCount / limit) || 1,
       count: synthesizedVouchers.length,
-      categories: defaultCategories,
-      actions: defaultActions,
-      operators: defaultOperators,
+      categories: allCategories,
+      actions: allActions,
+      operators: allOperators,
     };
   }
 
@@ -252,14 +306,14 @@ export const fetchAuditLogs = async (params: FetchAuditLogsParams = {}) => {
     limit,
     totalPages: Math.ceil(totalCount / limit) || 1,
     count: rawLogs.length,
-    categories: defaultCategories,
-    actions: defaultActions,
-    operators: defaultOperators,
+    categories: allCategories,
+    actions: allActions,
+    operators: allOperators,
   };
 };
 
 /**
- * Aggregate comprehensive audit statistics & financial volume
+ * Aggregate comprehensive audit statistics & financial volume across entire school ecosystem
  */
 export const fetchAuditStats = async () => {
   const [
@@ -267,16 +321,42 @@ export const fetchAuditStats = async () => {
     totalPayments,
     totalVouchers,
     totalStudents,
+    activeStudents,
+    leftStudents,
+    totalTeachers,
+    activeTeachers,
+    totalTeacherAtt,
+    totalStudentAtt,
+    totalSalarySlips,
+    totalExpenses,
     paymentAgg,
+    salaryAgg,
+    expenseAgg,
     reversalAgg,
     staffAgg,
+    categoryAgg,
   ] = await Promise.all([
     AuditLog.countDocuments(),
     FeePayment.countDocuments(),
     FeeVoucher.countDocuments(),
     Student.countDocuments(),
+    Student.countDocuments({ status: "Active" }),
+    Student.countDocuments({ status: "Left" }),
+    Teacher.countDocuments(),
+    Teacher.countDocuments({ status: "Active" }),
+    Attendance.countDocuments(),
+    StudentAttendance.countDocuments(),
+    Salary.countDocuments(),
+    Expense.countDocuments(),
     FeePayment.aggregate([
       { $group: { _id: null, totalAmount: { $sum: "$amount_received" } } },
+    ]),
+    Salary.aggregate([
+      { $match: { payment_status: "Paid" } },
+      { $group: { _id: null, totalSalary: { $sum: "$net_salary" } } },
+    ]),
+    Expense.aggregate([
+      { $group: { _id: null, totalExpenses: { $sum: "$amount" } } },
     ]),
     FeeVoucher.aggregate([
       { $match: { is_reversed: true } },
@@ -292,14 +372,23 @@ export const fetchAuditStats = async () => {
       },
       { $sort: { count: -1 } },
     ]),
+    AuditLog.aggregate([
+      { $group: { _id: "$action_category", count: { $sum: 1 } } },
+      { $sort: { count: -1 } },
+    ]),
   ]);
 
   const totalCollectedVolume = paymentAgg[0]?.totalAmount || 0;
+  const totalSalaryDisbursed = salaryAgg[0]?.totalSalary || 0;
+  const totalExpensesVolume = expenseAgg[0]?.totalExpenses || 0;
   const totalReversedVolume = reversalAgg[0]?.totalReversed || 0;
   const reversalsCount = reversalAgg[0]?.count || 0;
 
+  const totalFinancialVolume = totalCollectedVolume + totalSalaryDisbursed + totalExpensesVolume;
+  const totalAttendanceAudited = totalTeacherAtt + totalStudentAtt;
+
   // Staff attribution summary
-  const staffSummary = staffAgg.map((s) => ({
+  const staffSummary = staffAgg.map((s: any) => ({
     name: s._id.name || "Miss Hina",
     userId: s._id.id || "USR-102",
     transactionsCount: s.count,
@@ -315,15 +404,40 @@ export const fetchAuditStats = async () => {
     });
   }
 
-  const effectiveTotalEvents = Math.max(totalAuditLogs, totalPayments + totalVouchers);
+  const effectiveTotalEvents = Math.max(
+    totalAuditLogs,
+    totalPayments + totalVouchers + totalSalarySlips + totalExpenses + totalAttendanceAudited
+  );
+
+  // Category breakdown map
+  const categoryMap = new Map<string, number>();
+  categoryMap.set("Financial", totalPayments + totalSalarySlips + totalExpenses);
+  categoryMap.set("Billing", totalVouchers);
+  categoryMap.set("Student_Lifecycle", totalStudents);
+  categoryMap.set("Faculty", totalTeachers);
+  categoryMap.set("Attendance", totalAttendanceAudited);
+  categoryMap.set("Administrative", totalAuditLogs);
+
+  for (const c of categoryAgg) {
+    if (c._id) {
+      categoryMap.set(c._id, (categoryMap.get(c._id) || 0) + c.count);
+    }
+  }
+
+  const categoryBreakdown = Array.from(categoryMap.entries()).map(([k, v]) => ({
+    _id: k,
+    count: v,
+  }));
 
   return {
     totalEvents: effectiveTotalEvents,
     totalAuditLogs: effectiveTotalEvents,
-    totalTransactions: totalPayments,
-    totalFinancialVolume: totalCollectedVolume,
+    totalTransactions: totalPayments + totalSalarySlips + totalExpenses,
+    totalFinancialVolume,
     totalCollectedVolume,
-    financialEvents: totalPayments,
+    totalSalaryDisbursed,
+    totalExpensesVolume,
+    financialEvents: totalPayments + totalSalarySlips + totalExpenses,
     reversalCount: reversalsCount,
     reversalsCount,
     reversalAmount: totalReversedVolume,
@@ -331,22 +445,20 @@ export const fetchAuditStats = async () => {
     totalVouchersGenerated: totalVouchers,
     totalVouchersAudited: totalVouchers,
     totalRegisteredStudents: totalStudents,
-    activeStudents: totalStudents,
-    leftStudents: 0,
+    activeStudents,
+    leftStudents,
+    totalTeachers,
+    activeTeachers,
+    totalAttendanceAudited,
     activeStaffCount: staffSummary.length,
     staffBreakdown: staffSummary,
-    operators: staffSummary.map((s) => ({
+    operators: staffSummary.map((s: any) => ({
       name: s.name,
       id: s.userId,
       totalTransactions: s.transactionsCount,
       totalAmountCollected: s.volume,
     })),
-    categoryBreakdown: [
-      { _id: "Billing", count: totalVouchers },
-      { _id: "Financial", count: totalPayments },
-      { _id: "Student_Lifecycle", count: totalStudents },
-      { _id: "Administrative", count: totalAuditLogs },
-    ],
+    categoryBreakdown,
     integrityStatus: {
       status: "Verified",
       sequentialAuditPassed: true,

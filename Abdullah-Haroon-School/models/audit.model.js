@@ -11,7 +11,16 @@ const AuditLogSchema = new Schema({
         required: true,
         index: true,
         default: "Administrative",
-        enum: ["Financial", "Billing", "Student_Lifecycle", "Administrative", "Security"],
+        enum: [
+            "Financial",
+            "Billing",
+            "Student_Lifecycle",
+            "Administrative",
+            "Security",
+            "Faculty",
+            "Attendance",
+            "Payroll",
+        ],
     },
     entity_type: {
         type: String,

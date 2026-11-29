@@ -52,9 +52,9 @@ export declare const fetchClassStudentAttendance: (className: string, date: stri
 export declare const markClassStudentAttendance: (date: string, className: string, entries: StudentAttendanceEntry[], marked_by?: string) => Promise<{
     count?: never;
     data?: never;
-    date?: never;
     success: boolean;
     message: string;
+    date?: never;
     class_name?: never;
 } | {
     success: boolean;
@@ -70,11 +70,11 @@ export declare const markClassStudentAttendance: (date: string, className: strin
 export declare const batchUploadStudentAttendance: (items: StudentAttendanceUploadItem[], marked_by?: string) => Promise<{
     total?: never;
     errors?: never;
-    successCount?: never;
-    skippedCount?: never;
     success: boolean;
     message: string;
     count: number;
+    successCount?: never;
+    skippedCount?: never;
 } | {
     count?: never;
     success: boolean;

@@ -336,9 +336,25 @@ export const updateTeacher = async (idOrTeacherId, updates, operator = "Miss Hin
  */
 export const toggleTeacherStatus = async (idOrTeacherId, targetStatus, operator = "Miss Hina") => {
     const isLeft = targetStatus.toLowerCase() === "left";
-    return updateTeacher(idOrTeacherId, {
+    const res = await updateTeacher(idOrTeacherId, {
         status: isLeft ? "Left" : "Active",
     }, operator);
+    if (res.success && res.data) {
+        recordAuditEvent({
+            action: isLeft ? "TEACHER_LEFT" : "TEACHER_REACTIVATED",
+            action_category: "Faculty",
+            entity_type: "Teacher",
+            entity_id: res.data.teacher_id,
+            operator_name: operator,
+            operator_id: "USR-102",
+            description: isLeft
+                ? `Faculty member ${res.data.name} (ID #${res.data.teacher_id}) marked as Left.`
+                : `Faculty member ${res.data.name} (ID #${res.data.teacher_id}) reactivated to Active.`,
+            severity: isLeft ? "Warning" : "Success",
+            details: { teacher_id: res.data.teacher_id, newStatus: res.data.status },
+        }).catch(() => { });
+    }
+    return res;
 };
 /**
  * Delete a teacher record
