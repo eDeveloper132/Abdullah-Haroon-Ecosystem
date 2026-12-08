@@ -41,6 +41,7 @@ export interface IFeeVoucher extends Document {
   paid_date?: Date | null;
   collected_by?: string;
   notes?: string;
+  is_reversed?: boolean;
   audit_logs: IAuditLog[];
   createdAt: Date;
   updatedAt: Date;
@@ -214,6 +215,11 @@ const FeeVoucherSchema: Schema<IFeeVoucher> = new Schema(
     notes: {
       type: String,
       default: "",
+    },
+    is_reversed: {
+      type: Boolean,
+      default: false,
+      index: true,
     },
     audit_logs: [AuditLogSchema],
   },

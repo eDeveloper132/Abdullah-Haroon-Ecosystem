@@ -46,7 +46,7 @@ export const EditStudentModal: React.FC<EditStudentModalProps> = ({
     setFormData((prev) => ({
       ...prev,
       student_type: type,
-      fee_exempt: isOrphanage ? true : prev.fee_exempt,
+      fee_exempt: isOrphanage,
       monthly_fee: isOrphanage ? 0 : prev.monthly_fee,
     }));
   };

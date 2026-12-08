@@ -188,15 +188,6 @@ export const Footer = () => {
               </li>
               <li>
                 <Link
-                  href="/audit"
-                  className="hover:text-amber-700 transition-colors flex items-center gap-1.5 font-semibold text-slate-800"
-                >
-                  <span className="text-amber-500 font-bold">›</span>
-                  Audit Trail & Verification
-                </Link>
-              </li>
-              <li>
-                <Link
                   href="/teachers"
                   className="hover:text-teal-700 transition-colors flex items-center gap-1.5 font-semibold text-slate-800"
                 >

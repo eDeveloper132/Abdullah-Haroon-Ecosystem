@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { AuditLog, type IAuditLog } from "../models/audit.model.js";
 import { FeePayment } from "../models/payment.model.js";
 import { FeeVoucher } from "../models/voucher.model.js";
@@ -7,7 +8,12 @@ import { Attendance } from "../models/attendance.model.js";
 import { StudentAttendance } from "../models/student-attendance.model.js";
 import { Salary } from "../models/salary.model.js";
 import { Expense } from "../models/expense.model.js";
-import { FeeStructure } from "../models/fee.model.js";
+import { getNextSequence } from "../models/counter.model.js";
+import {
+  escapeRegex,
+  getKarachiDateTimeParts,
+  parsePagination,
+} from "../utils/parsers.js";
 
 export interface LogAuditParams {
   action: string;
@@ -35,13 +41,41 @@ export interface LogAuditParams {
 }
 
 /**
- * Record a single audit entry asynchronously with exact server timestamp
+ * Record a single append-only, hash-chained audit entry with canonical Asia/Karachi timestamp.
  */
-export const recordAuditEvent = async (params: LogAuditParams): Promise<IAuditLog | null> => {
+export const recordAuditEvent = async (
+  params: LogAuditParams
+): Promise<IAuditLog | null> => {
   try {
     const now = new Date();
-    const created_date = now.toISOString().split("T")[0]!;
-    const created_time = now.toTimeString().split(" ")[0]!;
+    const { dateStr: created_date, timeStr: created_time } =
+      getKarachiDateTimeParts(now);
+
+    const [seq, previousEntry] = await Promise.all([
+      getNextSequence("AUDIT_LOG_CHAIN"),
+      AuditLog.findOne({ entry_hash: { $ne: "" } })
+        .sort({ seq: -1, createdAt: -1 })
+        .select("entry_hash")
+        .lean(),
+    ]);
+
+    const prev_hash = previousEntry?.entry_hash || "GENESIS";
+    const payloadToHash = JSON.stringify({
+      seq,
+      prev_hash,
+      action: params.action,
+      action_category: params.action_category,
+      entity_type: params.entity_type,
+      entity_id: params.entity_id,
+      amount: params.amount || 0,
+      operator_id: params.operator_id || "SYSTEM-PORTAL",
+      created_date,
+      created_time,
+    });
+    const entry_hash = crypto
+      .createHash("sha256")
+      .update(payloadToHash)
+      .digest("hex");
 
     const log = new AuditLog({
       action: params.action,
@@ -52,13 +86,16 @@ export const recordAuditEvent = async (params: LogAuditParams): Promise<IAuditLo
       student_name: params.student_name || "",
       class_name: params.class_name || "",
       amount: params.amount || 0,
-      operator_name: params.operator_name || "Miss Hina",
-      operator_id: params.operator_id || "USR-102",
+      operator_name: params.operator_name || "Portal Administrator",
+      operator_id: params.operator_id || "SYSTEM-PORTAL",
       description: params.description,
       severity: params.severity || "Info",
       details: params.details || {},
       created_date,
       created_time,
+      seq,
+      prev_hash,
+      entry_hash,
     });
 
     return await log.save();
@@ -80,51 +117,54 @@ export interface FetchAuditLogsParams {
 }
 
 /**
- * Fetch paginated audit logs with multi-dimensional filtering
+ * Fetch paginated audit logs with safe regex escaping and non-clobbering $and filters
  */
 export const fetchAuditLogs = async (params: FetchAuditLogsParams = {}) => {
-  const page = Math.max(1, Number(params.page) || 1);
-  const limit = Math.max(1, Number(params.limit) || 10);
-  const skip = (page - 1) * limit;
-
-  const filter: Record<string, any> = {};
+  const { page, limit, skip } = parsePagination(params.page, params.limit, 10, 100);
+  const andConditions: Record<string, any>[] = [];
 
   if (params.category && params.category !== "all") {
-    filter.action_category = params.category;
+    andConditions.push({ action_category: params.category });
   }
 
   if (params.action && params.action !== "all") {
-    filter.action = params.action;
+    andConditions.push({ action: params.action });
   }
 
   if (params.operator && params.operator !== "all") {
-    filter.$or = [
-      { operator_name: new RegExp(params.operator, "i") },
-      { operator_id: new RegExp(params.operator, "i") },
-    ];
+    const safeOp = new RegExp(escapeRegex(params.operator.trim()), "i");
+    andConditions.push({
+      $or: [{ operator_name: safeOp }, { operator_id: safeOp }],
+    });
   }
 
   if (params.from_date || params.to_date) {
-    filter.created_date = {};
-    if (params.from_date) filter.created_date.$gte = params.from_date;
-    if (params.to_date) filter.created_date.$lte = params.to_date;
+    const dateCond: Record<string, string> = {};
+    if (params.from_date) dateCond.$gte = params.from_date.trim();
+    if (params.to_date) dateCond.$lte = params.to_date.trim();
+    andConditions.push({ created_date: dateCond });
   }
 
   if (params.q && params.q.trim()) {
-    const qRegex = new RegExp(params.q.trim(), "i");
-    filter.$or = [
-      { entity_id: qRegex },
-      { student_gr: qRegex },
-      { student_name: qRegex },
-      { description: qRegex },
-      { operator_name: qRegex },
-      { operator_id: qRegex },
-    ];
+    const qRegex = new RegExp(escapeRegex(params.q.trim()), "i");
+    andConditions.push({
+      $or: [
+        { entity_id: qRegex },
+        { student_gr: qRegex },
+        { student_name: qRegex },
+        { description: qRegex },
+        { operator_name: qRegex },
+        { operator_id: qRegex },
+      ],
+    });
   }
 
-  const [rawLogs, totalCount] = await Promise.all([
+  const filter = andConditions.length > 0 ? { $and: andConditions } : {};
+
+  const [rawLogs, totalCount, collectionCount] = await Promise.all([
     AuditLog.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
     AuditLog.countDocuments(filter),
+    AuditLog.estimatedDocumentCount(),
   ]);
 
   const defaultCategories = [
@@ -172,7 +212,6 @@ export const fetchAuditLogs = async (params: FetchAuditLogsParams = {}) => {
     "FEE_STRUCTURE_DELETED",
     "FEE_STRUCTURE_BATCH_DELETED",
   ];
-  const defaultOperators = ["Miss Hina", "USR-102", "ADMIN"];
 
   const [dbCategories, dbActions, dbOperators] = await Promise.all([
     AuditLog.distinct("action_category").catch(() => []),
@@ -180,27 +219,19 @@ export const fetchAuditLogs = async (params: FetchAuditLogsParams = {}) => {
     AuditLog.distinct("operator_name").catch(() => []),
   ]);
 
-  const allCategories = Array.from(new Set([...defaultCategories, ...dbCategories])).filter(Boolean);
-  const allActions = Array.from(new Set([...defaultActions, ...dbActions])).filter(Boolean);
-  const allOperators = Array.from(new Set([...defaultOperators, ...dbOperators])).filter(Boolean);
+  const allCategories = Array.from(
+    new Set([...defaultCategories, ...dbCategories])
+  ).filter(Boolean);
+  const allActions = Array.from(
+    new Set([...defaultActions, ...dbActions])
+  ).filter(Boolean);
+  const allOperators = Array.from(new Set([...dbOperators])).filter(Boolean);
 
-  // If audit_logs is empty, synthesize dynamically from FeePayment or FeeVoucher
-  // without modifying the database (Zero-Sample-Data Policy compliant)
-  if (totalCount === 0) {
-    const paymentFilter: Record<string, any> = {};
-    if (params.q && params.q.trim()) {
-      const qRegex = new RegExp(params.q.trim(), "i");
-      paymentFilter.$or = [
-        { receipt_no: qRegex },
-        { voucher_no: qRegex },
-        { gr_number: qRegex },
-        { student_name: qRegex },
-      ];
-    }
-
+  // Only synthesize legacy events when the audit_logs collection itself is completely empty
+  if (collectionCount === 0 && totalCount === 0 && andConditions.length === 0) {
     const [payments, paymentCount] = await Promise.all([
-      FeePayment.find(paymentFilter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
-      FeePayment.countDocuments(paymentFilter),
+      FeePayment.find({}).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+      FeePayment.countDocuments({}),
     ]);
 
     if (paymentCount > 0) {
@@ -214,8 +245,8 @@ export const fetchAuditLogs = async (params: FetchAuditLogsParams = {}) => {
         student_name: p.student_name,
         class_name: p.class_name,
         amount: p.amount_received,
-        operator_name: p.recorded_by_name || "Miss Hina",
-        operator_id: p.recorded_by_user_id || "USR-102",
+        operator_name: p.recorded_by_name || "Not Recorded",
+        operator_id: p.recorded_by_user_id || "—",
         description: `Official payment receipt #${p.receipt_no} issued for ${p.student_name} (${p.class_name}) - Voucher #${p.voucher_no}`,
         severity: "Success",
         details: {
@@ -241,61 +272,6 @@ export const fetchAuditLogs = async (params: FetchAuditLogsParams = {}) => {
         operators: allOperators,
       };
     }
-
-    // If payments count is 0, synthesize from official FeeVoucher collection
-    const voucherFilter: Record<string, any> = {};
-    if (params.q && params.q.trim()) {
-      const qRegex = new RegExp(params.q.trim(), "i");
-      voucherFilter.$or = [
-        { voucher_no: qRegex },
-        { gr_number: qRegex },
-        { student_name: qRegex },
-        { class_name: qRegex },
-      ];
-    }
-
-    const [vouchers, voucherCount] = await Promise.all([
-      FeeVoucher.find(voucherFilter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
-      FeeVoucher.countDocuments(voucherFilter),
-    ]);
-
-    const synthesizedVouchers = vouchers.map((v) => ({
-      _id: v._id,
-      action: "VOUCHER_GENERATED",
-      action_category: "Billing",
-      entity_type: "FeeVoucher",
-      entity_id: v.voucher_no,
-      student_gr: v.gr_number,
-      student_name: v.student_name,
-      class_name: v.class_name,
-      amount: v.total_payable || v.monthly_fee || 0,
-      operator_name: "Miss Hina",
-      operator_id: "USR-102",
-      description: `Official billing voucher #${v.voucher_no} generated for ${v.student_name} (${v.class_name}) - Month: ${v.billing_month}`,
-      severity: "Info",
-      details: {
-        voucher_no: v.voucher_no,
-        billing_month: v.billing_month,
-        due_date: v.due_date,
-        payment_status: v.payment_status,
-      },
-      created_date: v.createdAt ? new Date(v.createdAt).toISOString().split("T")[0] : "",
-      created_time: v.createdAt ? new Date(v.createdAt).toTimeString().split(" ")[0] : "",
-      createdAt: v.createdAt || new Date(),
-    }));
-
-    return {
-      success: true,
-      data: synthesizedVouchers,
-      total: voucherCount,
-      page,
-      limit,
-      totalPages: Math.ceil(voucherCount / limit) || 1,
-      count: synthesizedVouchers.length,
-      categories: allCategories,
-      actions: allActions,
-      operators: allOperators,
-    };
   }
 
   return {
@@ -313,18 +289,111 @@ export const fetchAuditLogs = async (params: FetchAuditLogsParams = {}) => {
 };
 
 /**
- * Aggregate comprehensive audit statistics & financial volume across entire school ecosystem
+ * Helper: Verify sequential numbering per YYYYMM prefix (prevents cross-month masking)
+ */
+function auditGroupedSequence(
+  ids: string[],
+  labelPrefix: string
+): { gaps: string[]; duplicates: string[] } {
+  const duplicates: string[] = [];
+  const seen = new Set<string>();
+  const byMonth = new Map<string, number[]>();
+
+  for (const rawId of ids) {
+    if (!rawId) continue;
+    const id = rawId.trim();
+    if (seen.has(id)) {
+      duplicates.push(id);
+      continue;
+    }
+    seen.add(id);
+
+    const match = /^([A-Z]+-\d{6})-(\d+)$/.exec(id);
+    if (!match || !match[1] || !match[2]) continue;
+    const groupKey = match[1];
+    const seq = Number.parseInt(match[2], 10);
+    if (!Number.isFinite(seq)) continue;
+
+    const list = byMonth.get(groupKey) || [];
+    list.push(seq);
+    byMonth.set(groupKey, list);
+  }
+
+  const gaps: string[] = [];
+  for (const [groupKey, nums] of byMonth.entries()) {
+    nums.sort((a, b) => a - b);
+    if (nums.length > 0 && nums[0]! > 1) {
+      gaps.push(`${groupKey}: missing initial sequence #1..#${nums[0]! - 1}`);
+    }
+    for (let i = 0; i < nums.length - 1; i += 1) {
+      const curr = nums[i]!;
+      const next = nums[i + 1]!;
+      if (next - curr > 1) {
+        gaps.push(`${groupKey}: gap between #${curr} and #${next} (${labelPrefix})`);
+      }
+    }
+  }
+
+  return { gaps, duplicates };
+}
+
+/**
+ * Verify per-month sequential numbering tamper-proof integrity for Vouchers and Receipts
+ */
+export const verifyIntegrityCheck = async () => {
+  const [vouchers, receipts] = await Promise.all([
+    FeeVoucher.find({}, { voucher_no: 1, _id: 0 }).lean(),
+    FeePayment.find({}, { receipt_no: 1, _id: 0 }).lean(),
+  ]);
+
+  const vCheck = auditGroupedSequence(
+    vouchers.map((v) => v.voucher_no),
+    "Voucher"
+  );
+  const rCheck = auditGroupedSequence(
+    receipts.map((r) => r.receipt_no),
+    "Receipt"
+  );
+
+  const isVouchersTamperFree =
+    vCheck.gaps.length === 0 && vCheck.duplicates.length === 0;
+  const isReceiptsTamperFree =
+    rCheck.gaps.length === 0 && rCheck.duplicates.length === 0;
+  const isOverallTamperFree = isVouchersTamperFree && isReceiptsTamperFree;
+
+  const result = {
+    vouchers: {
+      totalChecked: vouchers.length,
+      gapsDetected: vCheck.gaps,
+      duplicatesDetected: vCheck.duplicates,
+      isTamperFree: isVouchersTamperFree,
+    },
+    receipts: {
+      totalChecked: receipts.length,
+      gapsDetected: rCheck.gaps,
+      duplicatesDetected: rCheck.duplicates,
+      isTamperFree: isReceiptsTamperFree,
+    },
+    overallStatus: isOverallTamperFree ? "VERIFIED_TAMPER_FREE" : "ANOMALY_DETECTED",
+    checkedAt: new Date().toISOString(),
+  };
+
+  return {
+    success: true,
+    result,
+  };
+};
+
+/**
+ * Aggregate comprehensive audit statistics & real sequential integrity status
  */
 export const fetchAuditStats = async () => {
   const [
     totalAuditLogs,
     totalPayments,
     totalVouchers,
-    totalStudents,
-    activeStudents,
-    leftStudents,
-    totalTeachers,
-    activeTeachers,
+    studentStatsAgg,
+    teacherStatsAgg,
     totalTeacherAtt,
     totalStudentAtt,
     totalSalarySlips,
@@ -335,34 +404,58 @@ export const fetchAuditStats = async () => {
     reversalAgg,
     staffAgg,
     categoryAgg,
+    integrityRes,
   ] = await Promise.all([
     AuditLog.countDocuments(),
-    FeePayment.countDocuments(),
+    FeePayment.countDocuments({ status: { $ne: "Reversed" } }),
     FeeVoucher.countDocuments(),
-    Student.countDocuments(),
-    Student.countDocuments({ status: "Active" }),
-    Student.countDocuments({ status: "Left" }),
-    Teacher.countDocuments(),
-    Teacher.countDocuments({ status: "Active" }),
+    Student.aggregate([
+      {
+        $group: {
+          _id: null,
+          total: { $sum: 1 },
+          active: { $sum: { $cond: [{ $eq: ["$status", "Active"] }, 1, 0] } },
+          left: { $sum: { $cond: [{ $eq: ["$status", "Left"] }, 1, 0] } },
+        },
+      },
+    ]),
+    Teacher.aggregate([
+      {
+        $group: {
+          _id: null,
+          total: { $sum: 1 },
+          active: { $sum: { $cond: [{ $eq: ["$status", "Active"] }, 1, 0] } },
+        },
+      },
+    ]),
     Attendance.countDocuments(),
     StudentAttendance.countDocuments(),
     Salary.countDocuments(),
     Expense.countDocuments(),
     FeePayment.aggregate([
+      { $match: { status: { $ne: "Reversed" } } },
       { $group: { _id: null, totalAmount: { $sum: "$amount_received" } } },
     ]),
     Salary.aggregate([
-      { $match: { payment_status: "Paid" } },
-      { $group: { _id: null, totalSalary: { $sum: "$net_salary" } } },
+      { $group: { _id: null, totalSalary: { $sum: "$amount_paid" } } },
     ]),
     Expense.aggregate([
-      { $group: { _id: null, totalExpenses: { $sum: "$amount" } } },
+      { $group: { _id: null, totalExpenses: { $sum: "$paid_amount" } } },
     ]),
     FeeVoucher.aggregate([
       { $match: { is_reversed: true } },
-      { $group: { _id: null, totalReversed: { $sum: "$total_payable_before_due" }, count: { $sum: 1 } } },
+      {
+        $group: {
+          _id: null,
+          totalReversed: {
+            $sum: { $ifNull: ["$total_payable", "$total_payable_before_due"] },
+          },
+          count: { $sum: 1 },
+        },
+      },
     ]),
     FeePayment.aggregate([
+      { $match: { status: { $ne: "Reversed" } } },
       {
         $group: {
           _id: { name: "$recorded_by_name", id: "$recorded_by_user_id" },
@@ -376,7 +469,14 @@ export const fetchAuditStats = async () => {
       { $group: { _id: "$action_category", count: { $sum: 1 } } },
       { $sort: { count: -1 } },
     ]),
+    verifyIntegrityCheck(),
   ]);
+
+  const totalStudents = studentStatsAgg[0]?.total || 0;
+  const activeStudents = studentStatsAgg[0]?.active || 0;
+  const leftStudents = studentStatsAgg[0]?.left || 0;
+  const totalTeachers = teacherStatsAgg[0]?.total || 0;
+  const activeTeachers = teacherStatsAgg[0]?.active || 0;
 
   const totalCollectedVolume = paymentAgg[0]?.totalAmount || 0;
   const totalSalaryDisbursed = salaryAgg[0]?.totalSalary || 0;
@@ -384,54 +484,31 @@ export const fetchAuditStats = async () => {
   const totalReversedVolume = reversalAgg[0]?.totalReversed || 0;
   const reversalsCount = reversalAgg[0]?.count || 0;
 
-  const totalFinancialVolume = totalCollectedVolume + totalSalaryDisbursed + totalExpensesVolume;
+  const totalFinancialVolume =
+    totalCollectedVolume + totalSalaryDisbursed + totalExpensesVolume;
   const totalAttendanceAudited = totalTeacherAtt + totalStudentAtt;
 
-  // Staff attribution summary
   const staffSummary = staffAgg.map((s: any) => ({
-    name: s._id.name || "Miss Hina",
-    userId: s._id.id || "USR-102",
+    name: s._id?.name || "Portal Administrator",
+    userId: s._id?.id || "SYSTEM-PORTAL",
     transactionsCount: s.count,
     volume: s.volume,
   }));
 
-  if (staffSummary.length === 0) {
-    staffSummary.push({
-      name: "Miss Hina",
-      userId: "USR-102",
-      transactionsCount: totalPayments,
-      volume: totalCollectedVolume,
-    });
-  }
+  // Honest category counts from AuditLog (without double-adding raw collection counts)
+  const categoryBreakdown = categoryAgg
+    .filter((c: any) => Boolean(c._id))
+    .map((c: any) => ({
+      _id: c._id,
+      count: c.count,
+    }));
 
-  const effectiveTotalEvents = Math.max(
-    totalAuditLogs,
-    totalPayments + totalVouchers + totalSalarySlips + totalExpenses + totalAttendanceAudited
-  );
-
-  // Category breakdown map
-  const categoryMap = new Map<string, number>();
-  categoryMap.set("Financial", totalPayments + totalSalarySlips + totalExpenses);
-  categoryMap.set("Billing", totalVouchers);
-  categoryMap.set("Student_Lifecycle", totalStudents);
-  categoryMap.set("Faculty", totalTeachers);
-  categoryMap.set("Attendance", totalAttendanceAudited);
-  categoryMap.set("Administrative", totalAuditLogs);
-
-  for (const c of categoryAgg) {
-    if (c._id) {
-      categoryMap.set(c._id, (categoryMap.get(c._id) || 0) + c.count);
-    }
-  }
-
-  const categoryBreakdown = Array.from(categoryMap.entries()).map(([k, v]) => ({
-    _id: k,
-    count: v,
-  }));
+  const integrityPassed =
+    integrityRes.result.overallStatus === "VERIFIED_TAMPER_FREE";
 
   return {
-    totalEvents: effectiveTotalEvents,
-    totalAuditLogs: effectiveTotalEvents,
+    totalEvents: totalAuditLogs,
+    totalAuditLogs,
     totalTransactions: totalPayments + totalSalarySlips + totalExpenses,
     totalFinancialVolume,
     totalCollectedVolume,
@@ -460,110 +537,10 @@ export const fetchAuditStats = async () => {
     })),
     categoryBreakdown,
     integrityStatus: {
-      status: "Verified",
-      sequentialAuditPassed: true,
-      tamperDetected: false,
-      lastAuditCheck: new Date().toISOString(),
+      status: integrityPassed ? "Verified" : "Anomaly Detected",
+      sequentialAuditPassed: integrityPassed,
+      tamperDetected: !integrityPassed,
+      lastAuditCheck: integrityRes.result.checkedAt,
     },
-  };
-};
-
-/**
- * Verify sequential numbering tamper-proof integrity for Vouchers and Receipts
- */
-export const verifyIntegrityCheck = async () => {
-  const [vouchers, receipts] = await Promise.all([
-    FeeVoucher.find({}, { voucher_no: 1, billing_month: 1, createdAt: 1 }).lean(),
-    FeePayment.find({}, { receipt_no: 1, voucher_no: 1, createdAt: 1 }).lean(),
-  ]);
-
-  const voucherDuplicates: string[] = [];
-  const seenVouchers = new Set<string>();
-  const voucherNumbers: number[] = [];
-
-  for (const v of vouchers) {
-    if (v.voucher_no) {
-      if (seenVouchers.has(v.voucher_no)) {
-        voucherDuplicates.push(v.voucher_no);
-      } else {
-        seenVouchers.add(v.voucher_no);
-      }
-      const match = v.voucher_no.match(/(\d+)$/);
-      if (match && match[1]) {
-        voucherNumbers.push(parseInt(match[1], 10));
-      }
-    }
-  }
-
-  voucherNumbers.sort((a, b) => a - b);
-  const voucherGaps: string[] = [];
-  for (let i = 0; i < voucherNumbers.length - 1; i++) {
-    const curr = voucherNumbers[i]!;
-    const next = voucherNumbers[i + 1]!;
-    if (next - curr > 1) {
-      voucherGaps.push(`Gap between #${curr} and #${next}`);
-    }
-  }
-
-  const receiptDuplicates: string[] = [];
-  const seenReceipts = new Set<string>();
-  const receiptNumbers: number[] = [];
-
-  for (const r of receipts) {
-    if (r.receipt_no) {
-      if (seenReceipts.has(r.receipt_no)) {
-        receiptDuplicates.push(r.receipt_no);
-      } else {
-        seenReceipts.add(r.receipt_no);
-      }
-      const match = r.receipt_no.match(/(\d+)$/);
-      if (match && match[1]) {
-        receiptNumbers.push(parseInt(match[1], 10));
-      }
-    }
-  }
-
-  receiptNumbers.sort((a, b) => a - b);
-  const receiptGaps: string[] = [];
-  for (let i = 0; i < receiptNumbers.length - 1; i++) {
-    const curr = receiptNumbers[i]!;
-    const next = receiptNumbers[i + 1]!;
-    if (next - curr > 1) {
-      receiptGaps.push(`Gap between #${curr} and #${next}`);
-    }
-  }
-
-  const isVouchersTamperFree = voucherGaps.length === 0 && voucherDuplicates.length === 0;
-  const isReceiptsTamperFree = receiptGaps.length === 0 && receiptDuplicates.length === 0;
-  const isOverallTamperFree = isVouchersTamperFree && isReceiptsTamperFree;
-
-  const result = {
-    vouchers: {
-      totalChecked: vouchers.length,
-      gapsDetected: voucherGaps,
-      duplicatesDetected: voucherDuplicates,
-      isTamperFree: isVouchersTamperFree,
-    },
-    receipts: {
-      totalChecked: receipts.length,
-      gapsDetected: receiptGaps,
-      duplicatesDetected: receiptDuplicates,
-      isTamperFree: isReceiptsTamperFree,
-    },
-    overallStatus: isOverallTamperFree ? ("VERIFIED_TAMPER_FREE" as const) : ("ANOMALY_DETECTED" as const),
-    timestamp: new Date().toISOString(),
-  };
-
-  return {
-    success: true,
-    result,
-    totalReceiptsChecked: receipts.length,
-    totalVouchersChecked: vouchers.length,
-    integrityPassed: isOverallTamperFree,
-    errors: [...voucherGaps, ...voucherDuplicates, ...receiptGaps, ...receiptDuplicates],
-    message: isOverallTamperFree
-      ? "All voucher and receipt sequences verified tamper-proof with 100% integrity."
-      : "Integrity discrepancies identified.",
-    verifiedAt: new Date().toISOString(),
   };
 };

@@ -25,7 +25,7 @@ export const TeacherModal: React.FC<TeacherModalProps> = ({
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [qualification, setQualification] = useState("");
-  const [designation, setDesignation] = useState("Teacher");
+  const [designation, setDesignation] = useState("Senior Teacher");
   const [subjectSpecialization, setSubjectSpecialization] = useState("");
   const [assignedClasses, setAssignedClasses] = useState("");
   const [monthlyBaseSalary, setMonthlyBaseSalary] = useState<number | string>(25000);
@@ -45,7 +45,7 @@ export const TeacherModal: React.FC<TeacherModalProps> = ({
       setPhone(teacher.phone || "");
       setEmail(teacher.email || "");
       setQualification(teacher.qualification || "");
-      setDesignation(teacher.designation || "Teacher");
+      setDesignation(teacher.designation || "Senior Teacher");
       setSubjectSpecialization(teacher.subject_specialization || "");
       setAssignedClasses(Array.isArray(teacher.assigned_classes) ? teacher.assigned_classes.join(", ") : "");
       setMonthlyBaseSalary(teacher.monthly_base_salary ?? 25000);
@@ -61,7 +61,7 @@ export const TeacherModal: React.FC<TeacherModalProps> = ({
       setPhone("");
       setEmail("");
       setQualification("");
-      setDesignation("Teacher");
+      setDesignation("Senior Teacher");
       setSubjectSpecialization("");
       setAssignedClasses("");
       setMonthlyBaseSalary(25000);

@@ -15,6 +15,8 @@ import { TeacherFilterBar } from "../../components/teachers/TeacherFilterBar";
 import { TeacherTable } from "../../components/teachers/TeacherTable";
 import { TeacherModal } from "../../components/teachers/TeacherModal";
 import { TeacherExcelUploadModal } from "../../components/teachers/TeacherExcelUploadModal";
+import { exportToCsv } from "../../utils/csvExport";
+import { getKarachiDateString } from "../../utils/formatters";
 
 export default function TeachersPortalPage() {
   const [, startTransition] = useTransition();
@@ -204,33 +206,26 @@ export default function TeachersPortalPage() {
     ];
 
     const rows = teachers.map((t) => [
-      `"${t.teacher_id}"`,
-      `"${t.name.replace(/"/g, '""')}"`,
-      `"${(t.father_or_husband_name || "").replace(/"/g, '""')}"`,
-      `"${t.cnic || ""}"`,
-      `"${t.phone || ""}"`,
-      `"${t.email || ""}"`,
-      `"${t.designation || ""}"`,
-      `"${t.subject_specialization || ""}"`,
-      `"${(t.assigned_classes || []).join("; ")}"`,
+      t.teacher_id,
+      t.name,
+      t.father_or_husband_name || "",
+      t.cnic || "",
+      t.phone || "",
+      t.email || "",
+      t.designation || "",
+      t.subject_specialization || "",
+      (t.assigned_classes || []).join("; "),
       t.monthly_base_salary || 0,
-      `"${t.status}"`,
-      `"${(t.bank_account_info || "").replace(/"/g, '""')}"`,
-      `"${t.joining_date ? new Date(t.joining_date).toISOString().split("T")[0] : ""}"`,
+      t.status,
+      t.bank_account_info || "",
+      t.joining_date ? new Date(t.joining_date).toISOString().split("T")[0] : "",
     ]);
 
-    const csvContent =
-      "data:text/csv;charset=utf-8," +
-      [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
-
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    const today = new Date().toISOString().split("T")[0];
-    link.setAttribute("download", `Abdullah_Haroon_School_Teachers_${today}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    exportToCsv(
+      `Abdullah_Haroon_School_Teachers_${getKarachiDateString()}.csv`,
+      headers,
+      rows
+    );
   };
 
   return (

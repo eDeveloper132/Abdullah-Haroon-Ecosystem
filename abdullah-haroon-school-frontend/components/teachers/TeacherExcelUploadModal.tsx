@@ -115,6 +115,7 @@ export const TeacherExcelUploadModal: React.FC<TeacherExcelUploadModalProps> = (
         designation: r.designation,
         subject_specialization: r.subject_specialization,
         assigned_classes: r.assigned_classes,
+        joining_date: r.joining_date,
         monthly_base_salary: r.monthly_base_salary,
         status: r.status,
         address: r.address,

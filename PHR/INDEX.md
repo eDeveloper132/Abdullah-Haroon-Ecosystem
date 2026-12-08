@@ -7,3 +7,8 @@ Chronological ledger of every action recorded in the **Abdullah Haroon School Ec
 | ID | Date | Stage | Scope | Title | Status | Record |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | PHR-0001 | 2026-12-08 | implementation | ecosystem | Create PHR Record System in Base Project Directory | completed | [PHR-0001-create-phr-record-system.prompt.md](./records/PHR-0001-create-phr-record-system.prompt.md) |
+| PHR-0002 | 2026-12-08 | implementation | school-frontend | Hide Audit Page from Frontend Navbar and Portal UI | completed | [PHR-0002-hide-audit-page-from-portal-ui.prompt.md](./records/PHR-0002-hide-audit-page-from-portal-ui.prompt.md) |
+| PHR-0003 | 2026-12-08 | audit | ecosystem | Audit PHR Records and Repository Files | completed | [PHR-0003-audit-phr-records-and-repository-files.prompt.md](./records/PHR-0003-audit-phr-records-and-repository-files.prompt.md) |
+| PHR-0004 | 2026-12-08 | audit | ecosystem | Full-Stack Security, Financial, and Architecture Audit of School Backend and Frontend | completed | [PHR-0004-school-and-frontend-full-audit.prompt.md](./records/PHR-0004-school-and-frontend-full-audit.prompt.md) |
+| PHR-0005 | 2026-12-08 | implementation | ecosystem | Remediate PHR-0003 and PHR-0004 Security, Financial, and Frontend Audit Findings | completed | [PHR-0005-fix-phr-0003-and-phr-0004-audit-issues.prompt.md](./records/PHR-0005-fix-phr-0003-and-phr-0004-audit-issues.prompt.md) |
+| PHR-0006 | 2026-12-08 | audit | ecosystem | Audit PHR-0005 Record Accuracy | completed | [PHR-0006-audit-phr-0005-record-accuracy.prompt.md](./records/PHR-0006-audit-phr-0005-record-accuracy.prompt.md) |

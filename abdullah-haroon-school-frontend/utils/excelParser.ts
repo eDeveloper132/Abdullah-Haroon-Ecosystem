@@ -65,26 +65,36 @@ export const mapStudentRow = (rawRow: Record<string, any>) => {
  */
 export const parseStudentWorksheet = (worksheet: XLSX.WorkSheet): ParsedStudentRow[] => {
   const rawData = XLSX.utils.sheet_to_json<Record<string, any>>(worksheet, { defval: "" });
+  const seenGrs = new Set<string>();
 
   return rawData.map((raw, idx) => {
     const mapped = mapStudentRow(raw);
-    const gr_number = mapped.gr_number !== undefined ? String(mapped.gr_number).trim() : "";
+    const gr_number = mapped.gr_number !== undefined ? String(mapped.gr_number).trim().toUpperCase() : "";
     const student_name = mapped.student_name ? String(mapped.student_name).trim() : "";
     const father_name = mapped.father_name ? String(mapped.father_name).trim() : "";
     const class_name = mapped.class_name ? String(mapped.class_name).trim() : "";
     const section = mapped.section ? String(mapped.section).trim() : "";
-    const student_type = mapped.student_type ? String(mapped.student_type).trim() : "Regular";
+    const rawType = mapped.student_type ? String(mapped.student_type).trim().toLowerCase() : "regular";
+    const isOrphanage = ["orphanage", "orphan", "ashiana", "dar-ul-kafala", "darulkafala"].includes(rawType);
     const status = mapped.status ? (String(mapped.status).trim().toLowerCase() === "left" ? "Left" : "Active") : "Active";
-    const isOrphanage = student_type.toLowerCase() === "orphanage" || student_type.toLowerCase() === "orphan";
-    const fee_exempt = isOrphanage ? true : parseBooleanValue(mapped.fee_exempt);
-    const monthly_fee = isOrphanage ? 0 : parseNumberValue(mapped.monthly_fee, 0);
+    // Enforce No Discounts Policy: only Orphanage students are fee_exempt
+    const fee_exempt = isOrphanage;
+    const rawFee = isOrphanage ? 0 : parseNumberValue(mapped.monthly_fee, 0);
+    const monthly_fee = isOrphanage ? 0 : Math.max(0, rawFee);
     const admission_date = formatDateValue(mapped.admission_date);
 
     const errors: string[] = [];
-    if (!gr_number) errors.push("GR # missing");
+    if (!gr_number) {
+      errors.push("GR # missing");
+    } else if (seenGrs.has(gr_number)) {
+      errors.push(`Duplicate GR # (${gr_number}) in file`);
+    } else {
+      seenGrs.add(gr_number);
+    }
     if (!student_name) errors.push("Name missing");
     if (!father_name) errors.push("Father name missing");
     if (!class_name) errors.push("Class missing");
+    if (!isOrphanage && rawFee < 0) errors.push("Negative monthly fee");
 
     return {
       id: `row-${idx + 1}-${Date.now()}`,

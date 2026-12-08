@@ -2,10 +2,11 @@
 
 import React, { useState, useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
+import { sanitizeRedirectPath } from "../../utils/auth";
 
 function LoginForm() {
   const searchParams = useSearchParams();
-  const fromTarget = searchParams.get("from") || "/";
+  const fromTarget = sanitizeRedirectPath(searchParams.get("from"));
 
   const [secretCode, setSecretCode] = useState("");
   const [showCode, setShowCode] = useState(false);
@@ -161,7 +162,7 @@ function LoginForm() {
               </div>
 
               <p className="text-[11px] text-slate-500 mt-2 leading-relaxed">
-                Enter the secret code stored in your environment config (<code className="font-mono text-slate-700 bg-slate-100 px-1 py-0.5 rounded">.env</code>).
+                Contact the School IT Administrator if you need access credentials.
               </p>
             </div>
 

@@ -7,17 +7,14 @@ import type {
   StudentAttendanceStatus,
 } from "../../types/attendance";
 
-const getBaseUrl = (): string => {
-  if (process.env.NEXT_PUBLIC_BACKEND_URL) {
-    return process.env.NEXT_PUBLIC_BACKEND_URL.replace(/\/+$/, "");
-  }
-  return "https://abdullah-haroon-school-backend.vercel.app";
-};
+import { PROXY_API_BASE } from "./httpClient";
+
+const getBaseUrl = (): string => PROXY_API_BASE;
 
 export const getDailyAttendanceApi = async (date: string): Promise<DailyAttendanceResponse> => {
   const baseUrl = getBaseUrl();
   try {
-    const res = await fetch(`${baseUrl}/api/attendance/daily?date=${date}`);
+    const res = await fetch(`${baseUrl}/api/attendance/daily?date=${encodeURIComponent(date)}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await res.json();
   } catch (err: any) {
@@ -119,7 +116,7 @@ export const getStudentAttendanceByClassApi = async (
 ): Promise<StudentAttendanceResponse> => {
   const baseUrl = getBaseUrl();
   try {
-    const res = await fetch(`${baseUrl}/api/student-attendance/class-sheet?class_name=${encodeURIComponent(className)}&date=${date}`);
+    const res = await fetch(`${baseUrl}/api/student-attendance/class-sheet?class_name=${encodeURIComponent(className)}&date=${encodeURIComponent(date)}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await res.json();
   } catch (err: any) {

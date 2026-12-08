@@ -28,26 +28,19 @@ export default function FeesRecordsPage() {
   const [selectedFeeToEdit, setSelectedFeeToEdit] = useState<FeeStructureRecord | null>(null);
 
   useEffect(() => {
-    const isMobile = typeof window !== "undefined" && window.innerWidth < 640;
-    const initialSize = isMobile ? 5 : 10;
-    setPageSize(initialSize);
-    fetchFeeList(1, search, initialSize);
-    fetchFeeStats();
-
-    const handleResize = () => {
-      const mobile = window.innerWidth < 640;
-      const newSize = mobile ? 5 : 10;
-      setPageSize((prev) => {
-        if (prev !== newSize) {
-          fetchFeeList(1, search, newSize);
-          return newSize;
-        }
-        return prev;
-      });
+    const updateSize = () => {
+      const mobile = typeof window !== "undefined" && window.innerWidth < 640;
+      setPageSize(mobile ? 5 : 10);
     };
-    window.addEventListener("resize", handleResize);
-    return () => window.removeEventListener("resize", handleResize);
+    updateSize();
+    window.addEventListener("resize", updateSize);
+    return () => window.removeEventListener("resize", updateSize);
   }, []);
+
+  useEffect(() => {
+    fetchFeeList(1, search, pageSize);
+    fetchFeeStats();
+  }, [pageSize]);
 
   const fetchFeeStats = async () => {
     const res = await getFeeStatsApi();

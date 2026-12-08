@@ -11,6 +11,8 @@ PHR/
 ├── README.md                                  # System documentation and conventions
 ├── INDEX.md                                   # Master chronological table of all PHRs
 ├── TEMPLATE.md                                # Standard PHR document template
+├── reports/
+│   └── school-and-frontend-audit.md           # Persisted audit reports referenced by PHR records
 ├── scripts/
 │   └── create-phr.mjs                         # Zero-dependency Node.js CLI to scaffold & index PHRs
 └── records/
@@ -50,7 +52,7 @@ PHR-<NNNN>-<kebab-case-slug>.prompt.md
 
 ## Recording Rules (Mandatory)
 
-1. **Every Action Recorded**: Any turn that creates, edits, deletes, configures, builds, audits, or makes an engineering decision must produce a PHR entry before the turn completes.
+1. **Every Action Recorded (Explicit CLI Gate)**: Any turn that creates, edits, deletes, configures, builds, audits, or makes an engineering decision must explicitly invoke `node PHR/scripts/create-phr.mjs` (or create a matching PHR record) before the turn completes, as mandated by `AGENTS.md` and `GEMINI.md` (this is an explicit CLI/process gate, not a Git hook).
 2. **Verbatim User Prompt**: Always capture the full, exact user request in the `## User Prompt` section without paraphrasing or truncating.
 3. **Complete Action Log**: List all created/modified/deleted files, commands executed, and verification checks performed.
 4. **Update Master Index**: Every new PHR file must have a corresponding row appended to [`PHR/INDEX.md`](./INDEX.md).

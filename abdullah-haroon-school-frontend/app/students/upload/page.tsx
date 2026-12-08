@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import * as XLSX from "xlsx";
 import type { ParsedStudentRow, StudentPayload } from "../../../types/student";
@@ -34,17 +34,29 @@ export default function StudentUploadPage() {
 
   const cancelRef = useRef<boolean>(false);
   const pauseRef = useRef<boolean>(false);
+  const workbookRef = useRef<XLSX.WorkBook | null>(null);
   const rowsRef = useRef<ParsedStudentRow[]>([]);
   rowsRef.current = rows;
 
+  useEffect(() => {
+    return () => {
+      cancelRef.current = true;
+    };
+  }, []);
+
   const processExcelFile = async (file: File) => {
     try {
+      if (file.size > 5 * 1024 * 1024) {
+        alert("Excel file exceeds maximum allowed size (5 MB).");
+        return;
+      }
       setFileName(file.name);
       setFileSize((file.size / 1024).toFixed(1) + " KB");
       setUploadFinished(false);
 
       const arrayBuffer = await file.arrayBuffer();
       const workbook = XLSX.read(arrayBuffer, { type: "array", cellDates: true });
+      workbookRef.current = workbook;
 
       setSheetNames(workbook.SheetNames);
       const firstSheet = workbook.SheetNames[0] || "";
@@ -251,6 +263,10 @@ export default function StudentUploadPage() {
               onFileSelected={processExcelFile}
               onSheetChanged={(sheet) => {
                 setSelectedSheet(sheet);
+                setUploadFinished(false);
+                if (workbookRef.current && workbookRef.current.Sheets[sheet]) {
+                  setRows(parseStudentWorksheet(workbookRef.current.Sheets[sheet]));
+                }
               }}
               setIsDragging={setIsDragging}
             />

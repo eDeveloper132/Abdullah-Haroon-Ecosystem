@@ -1,12 +1,9 @@
 import type { FeePayload } from "../../types/fee";
 import type { UploadApiResponse, GetFeeStructuresResponse, GetFeeStatsResponse } from "../../types/api";
 
-const getBaseUrl = (): string => {
-  if (process.env.NEXT_PUBLIC_BACKEND_URL) {
-    return process.env.NEXT_PUBLIC_BACKEND_URL.replace(/\/+$/, "");
-  }
-  return "https://abdullah-haroon-school-backend.vercel.app";
-};
+import { PROXY_API_BASE } from "./httpClient";
+
+const getBaseUrl = (): string => PROXY_API_BASE;
 
 /**
  * Send single fee structure payload to backend

@@ -14,10 +14,12 @@ export interface IAuditLog extends Document {
   description: string;         // Human-readable summary
   severity?: "Info" | "Success" | "Warning" | "Critical";
   details?: Record<string, any>;
-  created_date: string;        // YYYY-MM-DD
-  created_time: string;        // HH:mm:ss
+  created_date: string;        // YYYY-MM-DD (Asia/Karachi)
+  created_time: string;        // HH:mm:ss (Asia/Karachi)
+  seq?: number;                // Monotonic audit chain sequence
+  prev_hash?: string;          // SHA-256 hash of previous entry
+  entry_hash?: string;         // SHA-256 hash of this entry
   createdAt: Date;
-  updatedAt: Date;
 }
 
 const AuditLogSchema: Schema<IAuditLog> = new Schema(
@@ -79,13 +81,13 @@ const AuditLogSchema: Schema<IAuditLog> = new Schema(
     operator_name: {
       type: String,
       required: true,
-      default: "Miss Hina",
+      default: "Portal Administrator",
       trim: true,
     },
     operator_id: {
       type: String,
       required: true,
-      default: "USR-102",
+      default: "SYSTEM-PORTAL",
       trim: true,
       index: true,
     },
@@ -114,14 +116,39 @@ const AuditLogSchema: Schema<IAuditLog> = new Schema(
       required: true,
       trim: true,
     },
+    seq: {
+      type: Number,
+      index: true,
+      default: null,
+    },
+    prev_hash: {
+      type: String,
+      default: "",
+    },
+    entry_hash: {
+      type: String,
+      index: true,
+      default: "",
+    },
   },
   {
-    timestamps: true,
+    timestamps: { createdAt: true, updatedAt: false },
     collection: "audit_logs",
   }
 );
 
 AuditLogSchema.index({ created_date: -1, createdAt: -1 });
+
+// Enforce append-only immutability on audit logs
+const blockAuditMutation = () => {
+  throw new Error("Audit logs are strictly immutable and cannot be modified or deleted.");
+};
+AuditLogSchema.pre("updateOne", blockAuditMutation);
+AuditLogSchema.pre("updateMany", blockAuditMutation);
+AuditLogSchema.pre("findOneAndUpdate", blockAuditMutation);
+AuditLogSchema.pre("deleteOne", blockAuditMutation);
+AuditLogSchema.pre("deleteMany", blockAuditMutation);
+AuditLogSchema.pre("findOneAndDelete", blockAuditMutation);
 
 export const AuditLog: Model<IAuditLog> =
   mongoose.models.AuditLog || mongoose.model<IAuditLog>("AuditLog", AuditLogSchema);

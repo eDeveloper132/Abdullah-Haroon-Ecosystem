@@ -202,10 +202,17 @@ export const AuditIntegrityModal: React.FC<AuditIntegrityModalProps> = ({
                     Verified under authority of Muhammad Ahsan Ali & Sir Saleh Muhammad
                   </span>
                 </div>
-                <div className="flex items-center gap-2 text-emerald-800 font-bold bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-200 shrink-0">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                  <span>Sequential Audit Passed</span>
-                </div>
+                {result.overallStatus === "VERIFIED_TAMPER_FREE" ? (
+                  <div className="flex items-center gap-2 text-emerald-800 font-bold bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-200 shrink-0">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                    <span>Sequential Audit Passed</span>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2 text-rose-800 font-bold bg-rose-50 px-3 py-1.5 rounded-xl border border-rose-200 shrink-0">
+                    <span className="w-2 h-2 rounded-full bg-rose-500" />
+                    <span>Anomalies Detected</span>
+                  </div>
+                )}
               </div>
             </>
           ) : (

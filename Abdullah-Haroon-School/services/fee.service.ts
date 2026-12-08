@@ -36,10 +36,10 @@ export interface BatchFeeResult {
  */
 export const sanitizeFee = (payload: any): SanitizedFeeInput => {
   const class_name = payload.class_name ? String(payload.class_name).trim() : "";
-  const monthly_tuition_fee = parseNumber(payload.monthly_tuition_fee, 0);
-  const admission_fee = parseNumber(payload.admission_fee, 0);
-  const due_day_of_month = Math.min(31, Math.max(1, parseNumber(payload.due_day_of_month, 10)));
-  const late_fee_amount = parseNumber(payload.late_fee_amount, 0);
+  const monthly_tuition_fee = Math.max(0, parseNumber(payload.monthly_tuition_fee, 0));
+  const admission_fee = Math.max(0, parseNumber(payload.admission_fee, 0));
+  const due_day_of_month = Math.min(28, Math.max(1, parseNumber(payload.due_day_of_month, 10)));
+  const late_fee_amount = Math.max(0, parseNumber(payload.late_fee_amount, 0));
 
   const student_type = payload.student_type ? String(payload.student_type).trim() : undefined;
   const fee_exempt =

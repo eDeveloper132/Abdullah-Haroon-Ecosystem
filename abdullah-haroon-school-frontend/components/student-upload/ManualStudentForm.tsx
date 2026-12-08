@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import type { StudentPayload } from "../../types/student";
 import { uploadStudentApi } from "../../services/api/studentApi";
+import { getKarachiDateString } from "../../utils/formatters";
 
 interface ManualStudentFormProps {
   onSuccess?: () => void;
@@ -19,7 +20,7 @@ export const ManualStudentForm: React.FC<ManualStudentFormProps> = ({ onSuccess 
     monthly_fee: 1400,
     fee_exempt: false,
     status: "Active",
-    admission_date: new Date().toISOString().split("T")[0],
+    admission_date: getKarachiDateString(),
   });
 
   const [loading, setLoading] = useState(false);
@@ -35,8 +36,9 @@ export const ManualStudentForm: React.FC<ManualStudentFormProps> = ({ onSuccess 
         const updated = { ...prev, [name]: name === "monthly_fee" ? Number(value) || 0 : value };
         // Orphanage rule: fee_exempt must be true if Orphanage, monthly_fee must be 0
         if (name === "student_type") {
-          if (value === "Orphanage") {
-            updated.fee_exempt = true;
+          const isOrphanage = value === "Orphanage";
+          updated.fee_exempt = isOrphanage;
+          if (isOrphanage) {
             updated.monthly_fee = 0;
           }
         }
@@ -264,19 +266,14 @@ export const ManualStudentForm: React.FC<ManualStudentFormProps> = ({ onSuccess 
 
         <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
           <div className="flex items-center gap-6">
-            <label className="inline-flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                name="fee_exempt"
-                checked={formData.student_type === "Orphanage" ? true : Boolean(formData.fee_exempt)}
-                disabled={formData.student_type === "Orphanage"}
-                onChange={handleChange}
-                className="w-4 h-4 text-emerald-600 rounded border-slate-300 focus:ring-emerald-500"
-              />
-              <span className="text-xs font-medium text-slate-700">
-                Fee Exempted {formData.student_type === "Orphanage" && "(Forced for Orphanage)"}
+            <div className="inline-flex items-center gap-2 text-xs font-medium text-slate-600 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5">
+              <span className={`w-2 h-2 rounded-full ${formData.student_type === "Orphanage" ? "bg-teal-500" : "bg-slate-400"}`} />
+              <span>
+                {formData.student_type === "Orphanage"
+                  ? "100% Fee Exempt (Orphanage Policy)"
+                  : "Standard Fee (No Discounts Policy)"}
               </span>
-            </label>
+            </div>
 
             <label className="inline-flex items-center gap-2">
               <span className="text-xs font-medium text-slate-600">Lifecycle Status:</span>

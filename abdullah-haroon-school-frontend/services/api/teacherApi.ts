@@ -4,12 +4,9 @@ import type {
   TeachersResponse,
 } from "../../types/teacher";
 
-const getBaseUrl = (): string => {
-  if (process.env.NEXT_PUBLIC_BACKEND_URL) {
-    return process.env.NEXT_PUBLIC_BACKEND_URL.replace(/\/+$/, "");
-  }
-  return "https://abdullah-haroon-school-backend.vercel.app";
-};
+import { PROXY_API_BASE } from "./httpClient";
+
+const getBaseUrl = (): string => PROXY_API_BASE;
 
 export const getTeachersApi = async (params: {
   page?: number;
@@ -95,7 +92,7 @@ export const updateTeacherApi = async (
 ): Promise<{ success: boolean; message: string; data?: TeacherRecord }> => {
   const baseUrl = getBaseUrl();
   try {
-    const res = await fetch(`${baseUrl}/api/teachers/${idOrTeacherId}`, {
+    const res = await fetch(`${baseUrl}/api/teachers/${encodeURIComponent(idOrTeacherId)}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(updates),
@@ -112,7 +109,7 @@ export const toggleTeacherStatusApi = async (
 ): Promise<{ success: boolean; message: string; data?: TeacherRecord }> => {
   const baseUrl = getBaseUrl();
   try {
-    const res = await fetch(`${baseUrl}/api/teachers/${idOrTeacherId}/status`, {
+    const res = await fetch(`${baseUrl}/api/teachers/${encodeURIComponent(idOrTeacherId)}/status`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ status: targetStatus }),
@@ -128,7 +125,7 @@ export const deleteTeacherApi = async (
 ): Promise<{ success: boolean; message: string }> => {
   const baseUrl = getBaseUrl();
   try {
-    const res = await fetch(`${baseUrl}/api/teachers/${idOrTeacherId}`, {
+    const res = await fetch(`${baseUrl}/api/teachers/${encodeURIComponent(idOrTeacherId)}`, {
       method: "DELETE",
     });
     return await res.json();

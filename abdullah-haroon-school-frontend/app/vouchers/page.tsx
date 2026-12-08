@@ -19,13 +19,9 @@ import { ReceiptSlipModal } from "../../components/vouchers/ReceiptSlipModal";
 import { CreateSingleVoucherModal } from "../../components/vouchers/CreateSingleVoucherModal";
 import { ReceiptsTable } from "../../components/vouchers/ReceiptsTable";
 import { StudentLedgerModal } from "../../components/students/StudentLedgerModal";
+import { getKarachiMonthString } from "../../utils/formatters";
 
-const getDefaultMonth = (): string => {
-  const d = new Date();
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, "0");
-  return `${year}-${month}`;
-};
+const getDefaultMonth = (): string => getKarachiMonthString();
 
 export default function VouchersPage() {
   const [billingMonth, setBillingMonth] = useState<string>(getDefaultMonth());
@@ -58,6 +54,8 @@ export default function VouchersPage() {
 
   // Print view state (single voucher or all filtered vouchers)
   const [voucherToPrint, setVoucherToPrint] = useState<FeeVoucherRecord | null>(null);
+  const [printBatchVouchers, setPrintBatchVouchers] = useState<FeeVoucherRecord[] | null>(null);
+  const [isLoadingPrintBatch, setIsLoadingPrintBatch] = useState<boolean>(false);
 
   // Modals
   const [isCollectModalOpen, setIsCollectModalOpen] = useState<boolean>(false);
@@ -210,15 +208,34 @@ export default function VouchersPage() {
     }
   };
 
-  const handlePrintAll = () => {
+  const handlePrintAll = async () => {
     setVoucherToPrint(null);
     setActiveTab("print-preview");
+    setIsLoadingPrintBatch(true);
+    try {
+      const res = await getVouchersApi({
+        billingMonth,
+        class_name: selectedClass !== "all" ? selectedClass : undefined,
+        status: selectedStatus !== "all" ? selectedStatus : undefined,
+        q: searchQuery.trim() || undefined,
+        page: 1,
+        limit: 1000,
+      });
+      if (res.success && Array.isArray(res.data)) {
+        setPrintBatchVouchers(res.data);
+      } else {
+        setPrintBatchVouchers(vouchers);
+      }
+    } finally {
+      setIsLoadingPrintBatch(false);
+    }
     setTimeout(() => {
       window.print();
-    }, 300);
+    }, 350);
   };
 
   const handlePrintSingle = (v: FeeVoucherRecord) => {
+    setPrintBatchVouchers(null);
     setVoucherToPrint(v);
     setActiveTab("print-preview");
     setTimeout(() => {
@@ -539,20 +556,21 @@ export default function VouchersPage() {
               </span>
               <button
                 onClick={handlePrintAll}
-                className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-semibold cursor-pointer"
+                disabled={isLoadingPrintBatch}
+                className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-semibold cursor-pointer disabled:opacity-50"
               >
-                Print All ({vouchers.length})
+                {isLoadingPrintBatch ? "Loading All..." : `Print All (${printBatchVouchers ? printBatchVouchers.length : totalCount})`}
               </button>
             </div>
 
             {voucherToPrint ? (
               <Voucher3PartStrip voucher={voucherToPrint} />
-            ) : vouchers.length === 0 ? (
+            ) : (printBatchVouchers ?? vouchers).length === 0 ? (
               <div className="p-12 text-center text-slate-400 bg-white rounded-2xl border border-slate-200">
                 No vouchers to display. Select a billing month or generate vouchers.
               </div>
             ) : (
-              vouchers.map((v) => <Voucher3PartStrip key={v._id} voucher={v} />)
+              (printBatchVouchers ?? vouchers).map((v) => <Voucher3PartStrip key={v._id} voucher={v} />)
             )}
           </div>
         )}

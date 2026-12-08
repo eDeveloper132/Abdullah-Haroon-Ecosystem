@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import type { FeeVoucherRecord, CollectFeeResponse } from "../../types/voucher";
 import { collectFeeApi } from "../../services/api/voucherApi";
 import { formatCurrency } from "../../utils/formatters";
@@ -12,13 +12,6 @@ interface FeeCollectionModalProps {
   initialVoucher?: FeeVoucherRecord | null;
 }
 
-const STAFF_MEMBERS = [
-  { id: "USR-102", name: "Miss Hina", role: "Accountant" },
-  { id: "USR-101", name: "Sir Saleh Muhammad", role: "Principal" },
-  { id: "USR-100", name: "Muhammad Ahsan Ali", role: "IT Auditor" },
-  { id: "USR-103", name: "Official Cashier Desk", role: "Cashier" },
-];
-
 export const FeeCollectionModal: React.FC<FeeCollectionModalProps> = ({
   isOpen,
   onClose,
@@ -26,13 +19,13 @@ export const FeeCollectionModal: React.FC<FeeCollectionModalProps> = ({
   initialVoucher,
 }) => {
   const [searchTerm, setSearchTerm] = useState<string>("");
-  const [selectedStaff, setSelectedStaff] = useState(STAFF_MEMBERS[0]);
   const [paymentAmount, setPaymentAmount] = useState<number | "">("");
   const [paymentMethod, setPaymentMethod] = useState<string>("Cash");
   const [notes, setNotes] = useState<string>("");
   const [loading, setLoading] = useState<boolean>(false);
   const [response, setResponse] = useState<CollectFeeResponse | null>(null);
   const [errorMsg, setErrorMsg] = useState<string>("");
+  const submittingRef = useRef(false);
 
   useEffect(() => {
     if (initialVoucher) {
@@ -47,6 +40,8 @@ export const FeeCollectionModal: React.FC<FeeCollectionModalProps> = ({
       setSearchTerm("");
       setPaymentAmount("");
     }
+    setPaymentMethod("Cash");
+    setNotes("");
     setResponse(null);
     setErrorMsg("");
   }, [initialVoucher, isOpen]);
@@ -55,38 +50,46 @@ export const FeeCollectionModal: React.FC<FeeCollectionModalProps> = ({
 
   const handleCollect = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittingRef.current) return;
     if (!searchTerm.trim()) {
       setErrorMsg("Please enter a Voucher Number or Student GR Number.");
       return;
     }
 
-    if (paymentAmount === "" || Number(paymentAmount) <= 0) {
+    const parsedAmt = Number(paymentAmount);
+    if (paymentAmount === "" || !Number.isFinite(parsedAmt) || parsedAmt <= 0) {
       setErrorMsg("Please enter a valid payment amount greater than PKR 0.");
       return;
     }
+    if (currentBalance !== null && parsedAmt > currentBalance) {
+      setErrorMsg(`Payment amount cannot exceed remaining balance (${formatCurrency(currentBalance)}).`);
+      return;
+    }
 
+    submittingRef.current = true;
     setLoading(true);
     setErrorMsg("");
     setResponse(null);
 
-    const isVch = searchTerm.trim().toUpperCase().startsWith("VCH-");
-    const res = await collectFeeApi({
-      voucher_no: isVch ? searchTerm.trim() : undefined,
-      gr_number: !isVch ? searchTerm.trim() : undefined,
-      operatorId: selectedStaff?.id || "USR-102",
-      operatorName: selectedStaff?.name || "Miss Hina",
-      payment_amount: Number(paymentAmount),
-      payment_method: paymentMethod,
-      notes: notes.trim() || undefined,
-      postingDate: new Date().toISOString(),
-    });
+    try {
+      const isVch = searchTerm.trim().toUpperCase().startsWith("VCH-");
+      const res = await collectFeeApi({
+        voucher_no: isVch ? searchTerm.trim() : undefined,
+        gr_number: !isVch ? searchTerm.trim() : undefined,
+        payment_amount: parsedAmt,
+        payment_method: paymentMethod,
+        notes: notes.trim() || undefined,
+      });
 
-    setLoading(false);
-    if (res.success) {
-      setResponse(res);
-      onSuccess();
-    } else {
-      setErrorMsg(res.message || "Failed to collect payment.");
+      if (res.success) {
+        setResponse(res);
+        onSuccess();
+      } else {
+        setErrorMsg(res.message || "Failed to collect payment.");
+      }
+    } finally {
+      submittingRef.current = false;
+      setLoading(false);
     }
   };
 
@@ -188,27 +191,15 @@ export const FeeCollectionModal: React.FC<FeeCollectionModalProps> = ({
               </p>
             </div>
 
-            {/* Rule 6: Staff Attribution & Payment Method */}
+            {/* Staff Attribution (Server-Enforced) & Payment Method */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Recorded By (Staff Attribution) *
+                  Recorded By (Session Verified)
                 </label>
-                <select
-                  value={selectedStaff?.id}
-                  onChange={(e) => {
-                    const found = STAFF_MEMBERS.find((s) => s.id === e.target.value);
-                    if (found) setSelectedStaff(found);
-                  }}
-                  className="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-800 font-medium"
-                  required
-                >
-                  {STAFF_MEMBERS.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name} ({s.role})
-                    </option>
-                  ))}
-                </select>
+                <div className="w-full text-xs bg-slate-100 border border-slate-200 rounded-xl px-3 py-2 text-slate-700 font-medium">
+                  Authenticated Portal Session
+                </div>
               </div>
 
               <div>
@@ -311,7 +302,7 @@ export const FeeCollectionModal: React.FC<FeeCollectionModalProps> = ({
                 </div>
               ) : null}
               <div className="flex justify-between pt-2 border-t border-slate-200 text-[11px] text-slate-500">
-                <span>Recorded By: <strong>{response.recorded_by_name || selectedStaff?.name}</strong></span>
+                <span>Recorded By: <strong>{response.recorded_by_name || "Portal Administrator"}</strong></span>
                 <span>Date & Time: <strong>{response.payment_date} {response.payment_time}</strong></span>
               </div>
             </div>
@@ -322,6 +313,8 @@ export const FeeCollectionModal: React.FC<FeeCollectionModalProps> = ({
                   setResponse(null);
                   setSearchTerm("");
                   setPaymentAmount("");
+                  setPaymentMethod("Cash");
+                  setNotes("");
                 }}
                 className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold cursor-pointer"
               >

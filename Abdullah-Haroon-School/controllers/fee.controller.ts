@@ -1,5 +1,6 @@
 import type { Request, Response } from "express";
 import { connectDB } from "../db/mongoose.js";
+import { parsePagination } from "../utils/parsers.js";
 import {
   sanitizeFee,
   validateFee,
@@ -81,8 +82,7 @@ export const uploadFeeData = async (req: Request, res: Response): Promise<void> 
 export const getFeeStructures = async (req: Request, res: Response): Promise<void> => {
   try {
     await connectDB();
-    const page = Math.max(1, parseInt(String(req.query.page || "1"), 10));
-    const limit = Math.min(100, Math.max(1, parseInt(String(req.query.limit || "20"), 10)));
+    const { page, limit } = parsePagination(req.query.page, req.query.limit, 20, 100);
     const q = req.query.q ? String(req.query.q).trim() : undefined;
 
     const result = await fetchFeeList(page, limit, q);

@@ -15,6 +15,8 @@ import { AuditStatsCards } from "../../components/audit/AuditStatsCards";
 import { AuditFilterBar } from "../../components/audit/AuditFilterBar";
 import { AuditTable } from "../../components/audit/AuditTable";
 import { AuditIntegrityModal } from "../../components/audit/AuditIntegrityModal";
+import { exportToCsv } from "../../utils/csvExport";
+import { getKarachiDateString } from "../../utils/formatters";
 
 export default function AuditPortalPage() {
   const [, startTransition] = useTransition();
@@ -210,34 +212,27 @@ export default function AuditPortalPage() {
     ];
 
     const rows = logs.map((log) => [
-      `"${log.created_date || ""}"`,
-      `"${log.created_time || ""}"`,
-      `"${log.action_category || ""}"`,
-      `"${log.action || ""}"`,
-      `"${log.entity_type || ""}"`,
-      `"${log.entity_id || ""}"`,
-      `"${log.student_gr || ""}"`,
-      `"${(log.student_name || "").replace(/"/g, '""')}"`,
-      `"${log.class_name || ""}"`,
+      log.created_date || "",
+      log.created_time || "",
+      log.action_category || "",
+      log.action || "",
+      log.entity_type || "",
+      log.entity_id || "",
+      log.student_gr || "",
+      log.student_name || "",
+      log.class_name || "",
       log.amount || 0,
-      `"${log.operator_name || ""}"`,
-      `"${log.operator_id || ""}"`,
-      `"${(log.description || "").replace(/"/g, '""')}"`,
-      `"${log.severity || ""}"`,
+      log.operator_name || "",
+      log.operator_id || "",
+      log.description || "",
+      log.severity || "",
     ]);
 
-    const csvContent =
-      "data:text/csv;charset=utf-8," +
-      [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
-
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    const today = new Date().toISOString().split("T")[0];
-    link.setAttribute("download", `Abdullah_Haroon_School_Audit_Log_${today}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    exportToCsv(
+      `Abdullah_Haroon_School_Audit_Log_${getKarachiDateString()}.csv`,
+      headers,
+      rows
+    );
   };
 
   // Trigger browser print
@@ -264,8 +259,21 @@ export default function AuditPortalPage() {
           <div className="text-right text-xs">
             <div className="font-bold">Date of Print: {new Date().toLocaleDateString("en-PK")}</div>
             <div className="text-[11px] text-slate-500">Total Filtered Records: {totalItems}</div>
-            <div className="text-[10px] text-emerald-700 font-bold mt-1">
-              Status: Sequential Integrity Verified
+            <div
+              className={`text-[10px] font-bold mt-1 ${
+                integrityResult?.overallStatus === "VERIFIED_TAMPER_FREE"
+                  ? "text-emerald-700"
+                  : integrityResult
+                  ? "text-rose-700"
+                  : "text-slate-500"
+              }`}
+            >
+              Status:{" "}
+              {integrityResult?.overallStatus === "VERIFIED_TAMPER_FREE"
+                ? "Sequential Integrity Verified"
+                : integrityResult
+                ? "Sequential Anomaly Detected"
+                : "Pending Verification"}
             </div>
           </div>
         </div>

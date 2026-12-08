@@ -6,12 +6,9 @@ import type {
   CollectFeeResponse,
 } from "../../types/voucher";
 
-const getBaseUrl = (): string => {
-  if (process.env.NEXT_PUBLIC_BACKEND_URL) {
-    return process.env.NEXT_PUBLIC_BACKEND_URL.replace(/\/+$/, "");
-  }
-  return "https://abdullah-haroon-school-backend.vercel.app";
-};
+import { PROXY_API_BASE } from "./httpClient";
+
+const getBaseUrl = (): string => PROXY_API_BASE;
 
 /**
  * Step 3: Trigger One-Click Bulk Monthly Voucher Generation

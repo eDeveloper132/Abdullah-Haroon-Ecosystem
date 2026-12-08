@@ -1,5 +1,6 @@
 import type { Request, Response } from "express";
 import { connectDB } from "../db/mongoose.js";
+import { parsePagination } from "../utils/parsers.js";
 import {
   sanitizeStudent,
   validateStudent,
@@ -82,10 +83,7 @@ export const uploadData = async (req: Request, res: Response): Promise<void> => 
  */
 export const getStudents = async (req: Request, res: Response): Promise<void> => {
   try {
-    await connectDB();
-
-    const page = Math.max(1, parseInt(String(req.query.page || "1"), 10));
-    const limit = Math.min(100, Math.max(1, parseInt(String(req.query.limit || "20"), 10)));
+    const { page, limit } = parsePagination(req.query.page, req.query.limit, 20, 100);
     const q = req.query.q ? String(req.query.q).trim() : undefined;
     const status = req.query.status ? String(req.query.status).trim() : undefined;
     const class_name = req.query.class_name ? String(req.query.class_name).trim() : undefined;
@@ -101,7 +99,7 @@ export const getStudents = async (req: Request, res: Response): Promise<void> =>
     console.error("Error in getStudents controller:", error);
     res.status(500).json({
       success: false,
-      message: error.message || "Failed to retrieve student records.",
+      message: "Failed to retrieve student records.",
     });
   }
 };
@@ -146,7 +144,7 @@ export const deleteStudent = async (req: Request, res: Response): Promise<void> 
 
     const result = await deleteStudentById(id);
     if (!result.success) {
-      res.status(404).json(result);
+      res.status(result.statusCode || 404).json(result);
       return;
     }
 
@@ -180,7 +178,7 @@ export const updateStudent = async (req: Request, res: Response): Promise<void> 
     const updates = req.body;
     const result = await updateStudentById(id, updates);
     if (!result.success) {
-      res.status(404).json(result);
+      res.status(result.statusCode || 404).json(result);
       return;
     }
 

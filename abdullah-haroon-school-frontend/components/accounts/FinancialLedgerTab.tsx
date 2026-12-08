@@ -2,6 +2,8 @@
 
 import React from "react";
 import type { AccountsOverviewData } from "../../types/account";
+import { exportToCsv } from "../../utils/csvExport";
+import { getKarachiDateString } from "../../utils/formatters";
 
 interface FinancialLedgerTabProps {
   overview: AccountsOverviewData | null;
@@ -24,40 +26,29 @@ export const FinancialLedgerTab: React.FC<FinancialLedgerTabProps> = ({
     if (!overview) return;
 
     const rows = [
-      ["Haji Abdullah Haroon School Ecosystem - Financial Statement"],
-      ["Generated Date", new Date().toLocaleDateString("en-PK")],
-      [],
-      ["SECTION 1: REVENUE & INFLOWS"],
+      ["Haji Abdullah Haroon School Ecosystem - Financial Statement", ""],
+      ["Generated Date", getKarachiDateString()],
+      ["", ""],
+      ["SECTION 1: REVENUE & INFLOWS", ""],
       ["Student Fee Collections", overview.incomes.totalFeeIncome],
       ["Other Incomes", overview.incomes.otherIncome],
       ["TOTAL INFLOWS", overview.incomes.totalIncome],
-      [],
-      ["SECTION 2: DISBURSED EXPENDITURES"],
+      ["", ""],
+      ["SECTION 2: DISBURSED EXPENDITURES", ""],
       ["Faculty Salaries Cleared", overview.expenses.salariesPaid],
       ["General Operational & Maintenance Expenses", overview.expenses.generalExpensesPaid],
       ["TOTAL DISBURSED OUTFLOWS", overview.expenses.totalDisbursed],
-      [],
-      ["SECTION 3: NET OPERATING BALANCE"],
+      ["", ""],
+      ["SECTION 3: NET OPERATING BALANCE", ""],
       ["Surplus / (Deficit)", overview.netOperatingBalance],
-      [],
-      ["SECTION 4: OUTSTANDING LIABILITIES & DUES"],
+      ["", ""],
+      ["SECTION 4: OUTSTANDING LIABILITIES & DUES", ""],
       ["Unpaid Faculty Salaries Due", overview.dues.pendingSalariesDue],
       ["Unpaid Vendor & Operational Bills Due", overview.dues.pendingExpensesDue],
       ["TOTAL OUTSTANDING DUES", overview.dues.totalOutstandingDues],
     ];
 
-    const csvContent =
-      "data:text/csv;charset=utf-8," +
-      rows.map((r) => r.map((c) => `"${c}"`).join(",")).join("\n");
-
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    const today = new Date().toISOString().split("T")[0];
-    link.setAttribute("download", `Financial_Statement_${today}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    exportToCsv(`Financial_Statement_${getKarachiDateString()}.csv`, ["Line Item", "Amount (PKR)"], rows);
   };
 
   return (
@@ -125,7 +116,7 @@ export const FinancialLedgerTab: React.FC<FinancialLedgerTabProps> = ({
             </div>
             <div className="flex justify-between py-1 border-b border-slate-100">
               <span className="text-slate-600">Donations / Dar-ul-Kafala Grants</span>
-              <strong className="font-mono text-slate-400">PKR 0</strong>
+              <strong className="font-mono text-slate-600">{formatPkr(overview?.incomes.otherIncome)}</strong>
             </div>
             <div className="flex justify-between py-1 font-bold text-slate-900 bg-emerald-50/50 p-2 rounded-xl">
               <span>Total Treasury Inflows:</span>

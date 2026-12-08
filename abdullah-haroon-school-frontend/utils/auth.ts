@@ -1,40 +1,185 @@
 /**
  * Authentication and Session Management Utilities
- * Uses standard Web Crypto API (supported natively across Edge runtime, Node.js 18+, and browsers)
+ * Uses Web Crypto API (compatible with both Edge middleware and Node.js route handlers).
+ * - Zero hardcoded fallback secrets (fails closed when SECRET_CODE is missing).
+ * - HMAC-SHA256 signed expiring session tokens with random jti nonce.
+ * - Constant-time signature & secret comparisons.
  */
 
 export const AUTH_COOKIE_NAME = "ah_auth_session";
+export const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
+
+export interface SessionPayload {
+  sub: string;
+  name: string;
+  jti: string;
+  iat: number;
+  exp: number;
+}
 
 /**
- * Fallback secret code if environment variable is not defined
- */
-export const DEFAULT_SECRET_CODE = "LNH2027DB";
-
-/**
- * Retrieves the secret code configured in the server environment
+ * Retrieves SECRET_CODE from environment variables.
+ * Never falls back to a hardcoded password.
  */
 export function getSecretCode(): string {
-  return process.env.SECRET_CODE || DEFAULT_SECRET_CODE;
+  return (process.env.SECRET_CODE || "").trim();
+}
+
+function toBase64Url(bytes: Uint8Array): string {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 1) {
+    binary += String.fromCharCode(bytes[i]!);
+  }
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+function fromBase64Url(input: string): Uint8Array | null {
+  try {
+    const padded = input.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (input.length % 4)) % 4);
+    const binary = atob(padded);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return bytes;
+  } catch {
+    return null;
+  }
+}
+
+function constantTimeBytesEqual(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) {
+    diff |= a[i]! ^ b[i]!;
+  }
+  return diff === 0;
 }
 
 /**
- * Computes a deterministic SHA-256 session token from the secret code.
- * Ensures the actual secret code is never stored in plain text inside cookies.
+ * Constant-time string comparison via SHA-256 digest equality (Edge & Node safe).
  */
-export async function computeAuthToken(secretCode: string): Promise<string> {
-  const normalized = (secretCode || "").trim();
+export async function constantTimeStringEqual(a: string, b: string): Promise<boolean> {
   const encoder = new TextEncoder();
-  const data = encoder.encode(`ah_school_system_secret_token_${normalized}`);
-  const hashBuffer = await crypto.subtle.digest("SHA-256", data);
-  const hashArray = Array.from(new Uint8Array(hashBuffer));
-  return hashArray.map((b) => b.toString(16).padStart(2, "0")).join("");
+  const [hashA, hashB] = await Promise.all([
+    crypto.subtle.digest("SHA-256", encoder.encode(a)),
+    crypto.subtle.digest("SHA-256", encoder.encode(b)),
+  ]);
+  return constantTimeBytesEqual(new Uint8Array(hashA), new Uint8Array(hashB));
+}
+
+async function importHmacKey(secret: string): Promise<CryptoKey> {
+  const encoder = new TextEncoder();
+  return crypto.subtle.importKey(
+    "raw",
+    encoder.encode(`ah_school_hmac_v2_${secret}`),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+}
+
+async function signPayload(encodedPayload: string, secret: string): Promise<Uint8Array> {
+  const key = await importHmacKey(secret);
+  const sig = await crypto.subtle.sign(
+    "HMAC",
+    key,
+    new TextEncoder().encode(encodedPayload)
+  );
+  return new Uint8Array(sig);
 }
 
 /**
- * Verifies if a given token matches the computed hash of the active SECRET_CODE
+ * Creates an HMAC-SHA256 signed expiring session token with a unique jti nonce.
  */
-export async function verifyAuthToken(token: string | undefined | null): Promise<boolean> {
-  if (!token) return false;
-  const expectedToken = await computeAuthToken(getSecretCode());
-  return token === expectedToken;
+export async function createSignedSessionToken(
+  secretCode: string,
+  operator: { id?: string; name?: string } = {},
+  ttlSeconds: number = SESSION_TTL_SECONDS
+): Promise<string> {
+  const secret = (secretCode || "").trim();
+  if (!secret) {
+    throw new Error("SECRET_CODE is not configured.");
+  }
+
+  const now = Math.floor(Date.now() / 1000);
+  const payload: SessionPayload = {
+    sub: operator.id || "SYSTEM-PORTAL",
+    name: operator.name || "Portal Administrator",
+    jti: crypto.randomUUID(),
+    iat: now,
+    exp: now + ttlSeconds,
+  };
+
+  const encodedPayload = toBase64Url(
+    new TextEncoder().encode(JSON.stringify(payload))
+  );
+  const signature = await signPayload(encodedPayload, secret);
+  return `${encodedPayload}.${toBase64Url(signature)}`;
+}
+
+/**
+ * Verifies an HMAC-SHA256 signed session token and enforces expiration.
+ * Returns the parsed SessionPayload if valid, or null otherwise.
+ */
+export async function verifySignedSessionToken(
+  token: string | undefined | null,
+  secretCode?: string
+): Promise<SessionPayload | null> {
+  if (!token || typeof token !== "string") return null;
+  const secret = (secretCode ?? getSecretCode()).trim();
+  if (!secret) return null;
+
+  const parts = token.split(".");
+  if (parts.length !== 2 || !parts[0] || !parts[1]) return null;
+
+  const [encodedPayload, encodedSig] = parts;
+  const providedSig = fromBase64Url(encodedSig);
+  if (!providedSig) return null;
+
+  const expectedSig = await signPayload(encodedPayload, secret);
+  if (!constantTimeBytesEqual(providedSig, expectedSig)) return null;
+
+  const payloadBytes = fromBase64Url(encodedPayload);
+  if (!payloadBytes) return null;
+
+  try {
+    const parsed = JSON.parse(new TextDecoder().decode(payloadBytes)) as SessionPayload;
+    const now = Math.floor(Date.now() / 1000);
+    if (!parsed || typeof parsed.exp !== "number" || parsed.exp <= now) {
+      return null;
+    }
+    if (!parsed.sub || !parsed.name) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Boolean helper for quick session validity checks.
+ */
+export async function verifyAuthToken(
+  token: string | undefined | null
+): Promise<boolean> {
+  const session = await verifySignedSessionToken(token);
+  return session !== null;
+}
+
+/**
+ * Validates post-login redirect paths to prevent Open Redirect & javascript: XSS.
+ */
+export function sanitizeRedirectPath(rawPath: string | null | undefined): string {
+  if (!rawPath || typeof rawPath !== "string") return "/";
+  const trimmed = rawPath.trim();
+  if (
+    !trimmed.startsWith("/") ||
+    trimmed.startsWith("//") ||
+    trimmed.includes("\\") ||
+    /^\/https?:/i.test(trimmed) ||
+    trimmed.toLowerCase().includes("javascript:")
+  ) {
+    return "/";
+  }
+  return trimmed;
 }

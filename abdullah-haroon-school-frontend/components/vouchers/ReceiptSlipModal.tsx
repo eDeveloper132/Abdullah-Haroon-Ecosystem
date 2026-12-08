@@ -27,16 +27,16 @@ export const ReceiptSlipModal: React.FC<ReceiptSlipModalProps> = ({
     ? voucher.balance_remaining
     : Math.max(0, totalPayable - amountPaid);
 
-  const staffName = voucher.recorded_by_name || voucher.collected_by || "Miss Hina";
-  const staffUserId = voucher.recorded_by_user_id || "USR-102";
+  const staffName = voucher.recorded_by_name || voucher.collected_by || "Not Recorded";
+  const staffUserId = voucher.recorded_by_user_id || "—";
 
   const paymentDateStr = voucher.payment_date
     ? (typeof voucher.payment_date === "string" ? voucher.payment_date : new Date(voucher.payment_date).toLocaleDateString("en-GB"))
     : voucher.paid_date
     ? new Date(voucher.paid_date).toLocaleDateString("en-GB")
-    : new Date().toLocaleDateString("en-GB");
+    : "—";
 
-  const paymentTimeStr = voucher.payment_time || (voucher.paid_date ? new Date(voucher.paid_date).toTimeString().split(" ")[0] : "10:15:30");
+  const paymentTimeStr = voucher.payment_time || (voucher.paid_date ? new Date(voucher.paid_date).toTimeString().split(" ")[0] : "—");
 
   const handlePrint = () => {
     window.print();

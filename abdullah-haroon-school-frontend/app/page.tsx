@@ -3,27 +3,21 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { getStudentStatsApi } from "../services/api/studentApi";
-import { getFeeStatsApi } from "../services/api/feeApi";
 import { getVoucherStatsApi } from "../services/api/voucherApi";
 import { getTeacherStatsApi } from "../services/api/teacherApi";
 import { getAccountsOverviewApi } from "../services/api/accountApi";
-import { getAuditStatsApi } from "../services/api/auditApi";
 import { formatCurrency } from "../utils/formatters";
 import { StatCard } from "../components/common/StatCard";
 import type { StudentStatsData } from "../types/student";
-import type { FeeStatsData } from "../types/fee";
 import type { VoucherStatsData } from "../types/voucher";
 import type { TeacherStatsData } from "../types/teacher";
 import type { AccountsOverviewData } from "../types/account";
-import type { AuditStatsData } from "../types/audit";
 
 export default function DashboardHome() {
   const [studentStats, setStudentStats] = useState<StudentStatsData | null>(null);
-  const [feeStats, setFeeStats] = useState<FeeStatsData | null>(null);
   const [voucherStats, setVoucherStats] = useState<VoucherStatsData | null>(null);
   const [teacherStats, setTeacherStats] = useState<TeacherStatsData | null>(null);
   const [accountOverview, setAccountOverview] = useState<AccountsOverviewData | null>(null);
-  const [auditStats, setAuditStats] = useState<AuditStatsData | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -33,21 +27,17 @@ export default function DashboardHome() {
   const loadAllStats = async () => {
     setLoading(true);
     try {
-      const [sRes, fRes, vRes, tRes, aRes, audRes] = await Promise.all([
+      const [sRes, vRes, tRes, aRes] = await Promise.all([
         getStudentStatsApi(),
-        getFeeStatsApi(),
         getVoucherStatsApi(),
         getTeacherStatsApi(),
         getAccountsOverviewApi(),
-        getAuditStatsApi(),
       ]);
 
       if (sRes.success && sRes.stats) setStudentStats(sRes.stats);
-      if (fRes.success && fRes.stats) setFeeStats(fRes.stats);
       if (vRes.success && vRes.stats) setVoucherStats(vRes.stats);
       if (tRes.success && tRes.stats) setTeacherStats(tRes.stats);
       if (aRes.success && aRes.overview) setAccountOverview(aRes.overview);
-      if (audRes.success && audRes.stats) setAuditStats(audRes.stats);
     } catch (e) {
       console.error("Failed to load dashboard metrics:", e);
     } finally {
@@ -74,7 +64,7 @@ export default function DashboardHome() {
               Abdullah Haroon School
             </h1>
             <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-              Unified administrative management system for student admissions, class billing, faculty roster, dual roll call attendance, payroll & accounts, and tamper-proof audit trails.
+              Unified administrative management system for student admissions, class billing, faculty roster, dual roll call attendance, and payroll & accounts.
             </p>
           </div>
 
@@ -129,24 +119,14 @@ export default function DashboardHome() {
               </svg>
               <span>Accounts</span>
             </Link>
-
-            <Link
-              href="/audit"
-              className="px-3.5 py-2.5 bg-white/10 hover:bg-white/20 text-white font-bold text-xs rounded-xl transition-all border border-white/20 flex items-center justify-center gap-1.5 cursor-pointer active:scale-95"
-            >
-              <svg className="w-4 h-4 text-indigo-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-              </svg>
-              <span>Audit</span>
-            </Link>
           </div>
         </div>
       </div>
 
       {/* ========================================================================= */}
-      {/* 2. REAL-TIME KPI STATS CARDS GRID (Responsive 2 cols mobile, 3 tablet, 6 desktop) */}
+      {/* 2. REAL-TIME KPI STATS CARDS GRID (Responsive 2 cols mobile, 3 tablet, 5 desktop) */}
       {/* ========================================================================= */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
         {/* Total Enrolled Students */}
         <StatCard
           label="Enrolled Students"
@@ -211,23 +191,10 @@ export default function DashboardHome() {
             </svg>
           }
         />
-
-        {/* Audited System Events */}
-        <StatCard
-          label="Audited Events"
-          value={loading ? "..." : (auditStats?.totalEvents ?? 0).toLocaleString()}
-          subtitle="100% Tamper-proof logs"
-          accent="amber"
-          icon={
-            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-            </svg>
-          }
-        />
       </div>
 
       {/* ========================================================================= */}
-      {/* 3. CORE OPERATIONAL SYSTEM MODULES (All 6 Ecosystem Wings) */}
+      {/* 3. CORE OPERATIONAL SYSTEM MODULES (All 5 Operational Modules) */}
       {/* ========================================================================= */}
       <div className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -240,7 +207,7 @@ export default function DashboardHome() {
             </p>
           </div>
           <span className="text-[11px] font-bold text-slate-400 bg-slate-100 px-2.5 py-1 rounded-full self-start sm:self-auto">
-            7 Integrated Wings
+            5 Operational Modules
           </span>
         </div>
 
@@ -407,36 +374,6 @@ export default function DashboardHome() {
               </Link>
             </div>
           </div>
-
-          {/* Module 6: System Audit Trail & Security */}
-          <div className="bg-white rounded-3xl border border-slate-200/90 p-5 sm:p-6 shadow-xs flex flex-col justify-between hover:shadow-md transition-shadow space-y-4">
-            <div>
-              <div className="w-12 h-12 rounded-2xl bg-slate-100 text-slate-800 flex items-center justify-center mb-3.5 shadow-2xs">
-                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-                </svg>
-              </div>
-              <h3 className="text-base sm:text-lg font-bold text-slate-900">Audit Trail & Security</h3>
-              <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                Immutable activity logging across 8 school categories, sequential numbering gap verification, staff attribution, and official export logs.
-              </p>
-            </div>
-
-            <div className="space-y-2 pt-2 border-t border-slate-100">
-              <Link
-                href="/audit"
-                className="w-full py-2.5 px-4 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs rounded-xl transition-all shadow-xs flex items-center justify-between cursor-pointer active:scale-95"
-              >
-                <span className="flex items-center gap-2">
-                  <svg className="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
-                  </svg>
-                  <span>Open Audit & Security Logs</span>
-                </span>
-                <span>→</span>
-              </Link>
-            </div>
-          </div>
         </div>
       </div>
 
@@ -467,19 +404,16 @@ export default function DashboardHome() {
             </div>
 
             <div className="bg-white/10 px-3.5 py-2 rounded-xl border border-white/10 text-xs">
-              <span className="text-slate-400 block text-[10px]">Sequential Integrity</span>
-              <span className="font-bold text-white flex items-center gap-1 text-xs">
-                <svg className="w-3.5 h-3.5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" />
-                </svg>
-                100% Verified
+              <span className="text-slate-400 block text-[10px]">Outstanding Dues</span>
+              <span className="font-bold text-amber-300 font-mono text-sm">
+                {formatCurrency(accountOverview?.dues?.totalOutstandingDues ?? 0)}
               </span>
             </div>
 
             <div className="bg-white/10 px-3.5 py-2 rounded-xl border border-white/10 text-xs">
-              <span className="text-slate-400 block text-[10px]">Active Staff Operator</span>
+              <span className="text-slate-400 block text-[10px]">Portal Session</span>
               <span className="font-bold text-white text-xs">
-                Miss Hina (USR-102)
+                Authenticated Admin
               </span>
             </div>
           </div>

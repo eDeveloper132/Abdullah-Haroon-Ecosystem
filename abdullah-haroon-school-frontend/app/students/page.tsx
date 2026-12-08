@@ -35,26 +35,19 @@ export default function StudentsRecordsPage() {
   const [selectedLedgerGr, setSelectedLedgerGr] = useState<string | null>(null);
 
   useEffect(() => {
-    const isMobile = typeof window !== "undefined" && window.innerWidth < 640;
-    const initialSize = isMobile ? 5 : 10;
-    setPageSize(initialSize);
-    fetchStudents(1, search, activeTab, initialSize);
-    fetchStats();
-
-    const handleResize = () => {
-      const mobile = window.innerWidth < 640;
-      const newSize = mobile ? 5 : 10;
-      setPageSize((prev) => {
-        if (prev !== newSize) {
-          fetchStudents(1, search, activeTab, newSize);
-          return newSize;
-        }
-        return prev;
-      });
+    const updateSize = () => {
+      const mobile = typeof window !== "undefined" && window.innerWidth < 640;
+      setPageSize(mobile ? 5 : 10);
     };
-    window.addEventListener("resize", handleResize);
-    return () => window.removeEventListener("resize", handleResize);
-  }, [activeTab]);
+    updateSize();
+    window.addEventListener("resize", updateSize);
+    return () => window.removeEventListener("resize", updateSize);
+  }, []);
+
+  useEffect(() => {
+    fetchStudents(1, search, activeTab, pageSize);
+    fetchStats();
+  }, [activeTab, pageSize]);
 
   const fetchStats = async () => {
     const res = await getStudentStatsApi();

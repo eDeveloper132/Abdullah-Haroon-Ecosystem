@@ -1,0 +1,158 @@
+import { NextResponse, type NextRequest } from "next/server";
+import {
+  AUTH_COOKIE_NAME,
+  getSecretCode,
+  verifySignedSessionToken,
+} from "../../../../utils/auth";
+
+const ALLOWED_TOP_SEGMENTS = new Set([
+  "data",
+  "fee",
+  "vouchers",
+  "audit",
+  "teachers",
+  "attendance",
+  "student-attendance",
+  "accounts",
+]);
+
+function resolveBackendBaseUrl(): string {
+  const raw = (
+    process.env.BACKEND_URL ||
+    process.env.NEXT_PUBLIC_BACKEND_URL ||
+    ""
+  ).trim();
+  return raw.replace(/\/+$/, "");
+}
+
+function resolveBackendAuthSecret(): string {
+  return (
+    process.env.BACKEND_API_SECRET ||
+    process.env.SECRET_CODE ||
+    ""
+  ).trim();
+}
+
+async function handleProxy(
+  request: NextRequest,
+  context: { params: Promise<{ path: string[] }> }
+): Promise<NextResponse> {
+  const secretCode = getSecretCode();
+  const sessionToken = request.cookies.get(AUTH_COOKIE_NAME)?.value;
+  const session = await verifySignedSessionToken(sessionToken, secretCode);
+
+  if (!session) {
+    return NextResponse.json(
+      { success: false, message: "Unauthorized: active session required." },
+      { status: 401 }
+    );
+  }
+
+  const backendBase = resolveBackendBaseUrl();
+  if (!backendBase) {
+    return NextResponse.json(
+      {
+        success: false,
+        message: "Server configuration error: BACKEND_URL is not configured.",
+      },
+      { status: 503 }
+    );
+  }
+
+  const backendSecret = resolveBackendAuthSecret();
+  if (!backendSecret) {
+    return NextResponse.json(
+      {
+        success: false,
+        message:
+          "Server configuration error: BACKEND_API_SECRET or SECRET_CODE is not configured.",
+      },
+      { status: 503 }
+    );
+  }
+
+  const { path: segments } = await context.params;
+  if (!Array.isArray(segments) || segments.length === 0) {
+    return NextResponse.json(
+      { success: false, message: "Invalid API proxy path." },
+      { status: 400 }
+    );
+  }
+
+  // Strip optional leading "api" segment and validate allowed backend prefixes
+  const cleanSegments = segments[0] === "api" ? segments.slice(1) : segments;
+  if (
+    cleanSegments.length === 0 ||
+    !ALLOWED_TOP_SEGMENTS.has(cleanSegments[0]!) ||
+    cleanSegments.some((s) => s === ".." || s.includes("\\"))
+  ) {
+    return NextResponse.json(
+      { success: false, message: "Forbidden API endpoint." },
+      { status: 403 }
+    );
+  }
+
+  const encodedPath = cleanSegments.map((s) => encodeURIComponent(s)).join("/");
+  const queryString = request.nextUrl.search || "";
+  const targetUrl = `${backendBase}/api/${encodedPath}${queryString}`;
+
+  const forwardHeaders: Record<string, string> = {
+    Authorization: `Bearer ${backendSecret}`,
+    "X-Operator-Id": session.sub,
+    "X-Operator-Name": session.name,
+  };
+
+  const contentType = request.headers.get("content-type");
+  if (contentType) {
+    forwardHeaders["Content-Type"] = contentType;
+  }
+
+  const idempotencyKey = request.headers.get("idempotency-key");
+  if (idempotencyKey) {
+    forwardHeaders["Idempotency-Key"] = idempotencyKey;
+  }
+
+  let body: string | undefined;
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    body = await request.text();
+  }
+
+  try {
+    const upstream = await fetch(targetUrl, {
+      method: request.method,
+      headers: forwardHeaders,
+      ...(body !== undefined ? { body } : {}),
+      cache: "no-store",
+    });
+
+    const rawText = await upstream.text();
+    let parsed: any;
+    try {
+      parsed = rawText ? JSON.parse(rawText) : { success: upstream.ok };
+    } catch {
+      parsed = {
+        success: false,
+        message: upstream.ok
+          ? "Unexpected non-JSON response from backend."
+          : `Backend service error (HTTP ${upstream.status}).`,
+      };
+    }
+
+    return NextResponse.json(parsed, { status: upstream.status });
+  } catch (err) {
+    console.error("BFF proxy error:", err);
+    return NextResponse.json(
+      {
+        success: false,
+        message: "Unable to reach school backend service. Please try again.",
+      },
+      { status: 502 }
+    );
+  }
+}
+
+export const GET = handleProxy;
+export const POST = handleProxy;
+export const PUT = handleProxy;
+export const PATCH = handleProxy;
+export const DELETE = handleProxy;

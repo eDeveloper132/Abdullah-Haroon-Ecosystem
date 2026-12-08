@@ -6,12 +6,9 @@ import type {
   ExpenseRecord,
 } from "../../types/account";
 
-const getBaseUrl = (): string => {
-  if (process.env.NEXT_PUBLIC_BACKEND_URL) {
-    return process.env.NEXT_PUBLIC_BACKEND_URL.replace(/\/+$/, "");
-  }
-  return "https://abdullah-haroon-school-backend.vercel.app";
-};
+import { PROXY_API_BASE } from "./httpClient";
+
+const getBaseUrl = (): string => PROXY_API_BASE;
 
 export const getAccountsOverviewApi = async (): Promise<{
   success: boolean;
@@ -91,7 +88,7 @@ export const disburseSalaryApi = async (
 ): Promise<{ success: boolean; message: string; data?: SalaryRecord }> => {
   const baseUrl = getBaseUrl();
   try {
-    const res = await fetch(`${baseUrl}/api/accounts/salaries/${idOrSlipNo}/disburse`, {
+    const res = await fetch(`${baseUrl}/api/accounts/salaries/${encodeURIComponent(idOrSlipNo)}/disburse`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
@@ -168,7 +165,7 @@ export const payExpenseDueApi = async (
 ): Promise<{ success: boolean; message: string; data?: ExpenseRecord }> => {
   const baseUrl = getBaseUrl();
   try {
-    const res = await fetch(`${baseUrl}/api/accounts/expenses/${id}/pay`, {
+    const res = await fetch(`${baseUrl}/api/accounts/expenses/${encodeURIComponent(id)}/pay`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
@@ -184,7 +181,7 @@ export const deleteExpenseApi = async (
 ): Promise<{ success: boolean; message: string }> => {
   const baseUrl = getBaseUrl();
   try {
-    const res = await fetch(`${baseUrl}/api/accounts/expenses/${id}`, {
+    const res = await fetch(`${baseUrl}/api/accounts/expenses/${encodeURIComponent(id)}`, {
       method: "DELETE",
     });
     return await res.json();

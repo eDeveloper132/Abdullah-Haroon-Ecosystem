@@ -102,9 +102,25 @@ export const ExpensesManagementTab: React.FC<ExpensesManagementTabProps> = ({
 
   const handleCreateExpense = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim() || !amount || Number(amount) <= 0) {
-      alert("Please provide a valid title and amount.");
+    if (isSubmittingAdd) return;
+    const totalAmt = Number(amount);
+    if (!title.trim() || !Number.isFinite(totalAmt) || totalAmt <= 0) {
+      alert("Please provide a valid title and amount greater than 0.");
       return;
+    }
+
+    let finalPaid = 0;
+    if (expStatus === "Paid") {
+      finalPaid = totalAmt;
+    } else if (expStatus === "Pending") {
+      finalPaid = 0;
+    } else if (expStatus === "Partial") {
+      const partialAmt = Number(paidAmount);
+      if (!Number.isFinite(partialAmt) || partialAmt <= 0 || partialAmt >= totalAmt) {
+        alert("For Partial payment status, paid amount must be greater than 0 and less than total amount.");
+        return;
+      }
+      finalPaid = partialAmt;
     }
 
     setIsSubmittingAdd(true);
@@ -113,9 +129,9 @@ export const ExpensesManagementTab: React.FC<ExpensesManagementTabProps> = ({
         title: title.trim(),
         category: expCategory,
         expense_type: expenseType,
-        amount: Number(amount),
+        amount: totalAmt,
         status: expStatus,
-        paid_amount: expStatus === "Paid" ? Number(amount) : Number(paidAmount) || 0,
+        paid_amount: finalPaid,
         due_date: dueDate || null,
         payment_method: expPaymentMethod,
         paid_to: paidTo.trim(),
@@ -153,11 +169,15 @@ export const ExpensesManagementTab: React.FC<ExpensesManagementTabProps> = ({
 
   const handleSubmitPayDue = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedExpense) return;
+    if (!selectedExpense || isSubmittingPay) return;
 
     const amt = Number(payDueAmount);
-    if (!amt || amt <= 0) {
-      alert("Please enter a valid amount.");
+    if (!Number.isFinite(amt) || amt <= 0) {
+      alert("Please enter a valid payment amount greater than 0.");
+      return;
+    }
+    if (amt > selectedExpense.balance_due) {
+      alert(`Payment amount cannot exceed remaining balance due (PKR ${selectedExpense.balance_due.toLocaleString("en-PK")}).`);
       return;
     }
 

@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import type { TeacherMonthlyAttendanceSummary } from "../../types/attendance";
 import { getMonthlyAttendanceSummaryApi } from "../../services/api/attendanceApi";
+import { exportToCsv } from "../../utils/csvExport";
 
 interface MonthlyAttendanceModalProps {
   isOpen: boolean;
@@ -68,30 +69,20 @@ export const MonthlyAttendanceModal: React.FC<MonthlyAttendanceModalProps> = ({
     const rows = summaries.map((s) => {
       const pct = s.totalDaysMarked > 0 ? ((s.present / s.totalDaysMarked) * 100).toFixed(1) : "0";
       return [
-        `"${s.teacher_id}"`,
-        `"${s.teacher_name.replace(/"/g, '""')}"`,
-        `"${s.designation}"`,
+        s.teacher_id,
+        s.teacher_name,
+        s.designation,
         s.totalDaysMarked,
         s.present,
         s.absent,
         s.late,
         s.leave,
         s.halfDay,
-        `"${pct}%"`,
+        `${pct}%`,
       ];
     });
 
-    const csvContent =
-      "data:text/csv;charset=utf-8," +
-      [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
-
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `Monthly_Attendance_${selectedMonth}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    exportToCsv(`Monthly_Attendance_${selectedMonth}.csv`, headers, rows);
   };
 
   return (

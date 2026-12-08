@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useTransition } from "react";
+import React, { useState, useEffect, useCallback, useTransition, useRef } from "react";
 import type { SalaryRecord, SalaryPaymentStatus } from "../../types/account";
 import {
   getSalariesApi,
@@ -9,6 +9,7 @@ import {
 } from "../../services/api/accountApi";
 import { PaginationControls } from "../common/PaginationControls";
 import { MobileTableDrawer } from "../common/MobileTableDrawer";
+import { escapeHtml, getKarachiMonthString } from "../../utils/formatters";
 
 interface SalaryManagementTabProps {
   onDataChanged: () => void;
@@ -19,7 +20,8 @@ export const SalaryManagementTab: React.FC<SalaryManagementTabProps> = ({
 }) => {
   const [, startTransition] = useTransition();
 
-  const getCurrentMonth = () => new Date().toISOString().substring(0, 7);
+  const getCurrentMonth = () => getKarachiMonthString();
+  const disburseLockRef = useRef(false);
 
   const [month, setMonth] = useState<string>(getCurrentMonth());
   const [status, setStatus] = useState<string>("all");
@@ -115,14 +117,19 @@ export const SalaryManagementTab: React.FC<SalaryManagementTabProps> = ({
 
   const handleSubmitDisburse = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedSalary) return;
+    if (!selectedSalary || disburseLockRef.current) return;
 
     const amount = Number(disburseAmount);
-    if (!amount || amount <= 0) {
-      alert("Please enter a valid disbursement amount.");
+    if (!Number.isFinite(amount) || amount <= 0) {
+      alert("Please enter a valid disbursement amount greater than 0.");
+      return;
+    }
+    if (amount > selectedSalary.balance_due) {
+      alert(`Disbursement amount cannot exceed remaining balance due (${formatPkr(selectedSalary.balance_due)}).`);
       return;
     }
 
+    disburseLockRef.current = true;
     setIsSubmittingDisburse(true);
     try {
       const res = await disburseSalaryApi(selectedSalary._id, {
@@ -140,6 +147,7 @@ export const SalaryManagementTab: React.FC<SalaryManagementTabProps> = ({
         alert(res.message || "Failed to disburse salary.");
       }
     } finally {
+      disburseLockRef.current = false;
       setIsSubmittingDisburse(false);
     }
   };
@@ -161,13 +169,25 @@ export const SalaryManagementTab: React.FC<SalaryManagementTabProps> = ({
   };
 
   const handlePrintSlip = (sal: SalaryRecord) => {
-    const printWindow = window.open("", "_blank");
+    const printWindow = window.open("", "_blank", "noopener,noreferrer");
     if (!printWindow) return;
+
+    const safeSlipNo = escapeHtml(sal.salary_slip_no);
+    const safeMonth = escapeHtml(sal.salary_month);
+    const safeName = escapeHtml(sal.teacher_name);
+    const safeTeacherId = escapeHtml(sal.teacher_id);
+    const safeDesignation = escapeHtml(sal.designation || "Teacher");
+    const safeStatus = escapeHtml(sal.payment_status);
+    const safeMethod = escapeHtml(sal.payment_method || "Cash");
+    const safeDate = escapeHtml(
+      sal.payment_date ? new Date(sal.payment_date).toLocaleDateString("en-PK") : "Unpaid"
+    );
+    const safePaidBy = escapeHtml(sal.paid_by || "Portal Administrator");
 
     printWindow.document.write(`
       <html>
         <head>
-          <title>Salary Slip - ${sal.salary_slip_no}</title>
+          <title>Salary Slip - ${safeSlipNo}</title>
           <style>
             body { font-family: Arial, sans-serif; padding: 40px; color: #1e293b; }
             .header { border-bottom: 2px solid #0f172a; padding-bottom: 12px; margin-bottom: 20px; }
@@ -186,16 +206,16 @@ export const SalaryManagementTab: React.FC<SalaryManagementTabProps> = ({
           <div class="header">
             <div class="school-name">Haji Abdullah Haroon School Ecosystem</div>
             <div class="sub-title">Official Faculty Salary Disbursal Voucher • Educational Trust</div>
-            <div class="slip-title">FACULTY PAYSLIP — ${sal.salary_slip_no} (Month: ${sal.salary_month})</div>
+            <div class="slip-title">FACULTY PAYSLIP — ${safeSlipNo} (Month: ${safeMonth})</div>
           </div>
           <table class="details">
-            <tr><th>Teacher Name</th><td><strong>${sal.teacher_name}</strong></td><th>Teacher ID</th><td><strong>${sal.teacher_id}</strong></td></tr>
-            <tr><th>Designation</th><td>${sal.designation || "Teacher"}</td><th>Salary Month</th><td>${sal.salary_month}</td></tr>
-            <tr><th>Base Salary</th><td class="amount">${formatPkr(sal.base_salary)}</td><th>Allowances</th><td class="amount">${formatPkr(sal.allowances)}</td></tr>
-            <tr><th>Deductions</th><td class="amount">${formatPkr(sal.deductions)}</td><th>Net Payable</th><td class="amount" style="color: #047857;">${formatPkr(sal.net_salary)}</td></tr>
-            <tr><th>Amount Disbursed</th><td class="amount" style="font-weight: bold;">${formatPkr(sal.amount_paid)}</td><th>Remaining Balance Due</th><td class="amount" style="color: #b91c1c;">${formatPkr(sal.balance_due)}</td></tr>
-            <tr><th>Payment Status</th><td><strong>${sal.payment_status}</strong></td><th>Payment Method</th><td>${sal.payment_method || "Cash"}</td></tr>
-            <tr><th>Disbursal Date</th><td>${sal.payment_date ? new Date(sal.payment_date).toLocaleDateString("en-PK") : "Unpaid"}</td><th>Authorized By</th><td>${sal.paid_by || "Miss Hina"}</td></tr>
+            <tr><th>Teacher Name</th><td><strong>${safeName}</strong></td><th>Teacher ID</th><td><strong>${safeTeacherId}</strong></td></tr>
+            <tr><th>Designation</th><td>${safeDesignation}</td><th>Salary Month</th><td>${safeMonth}</td></tr>
+            <tr><th>Base Salary</th><td class="amount">${escapeHtml(formatPkr(sal.base_salary))}</td><th>Allowances</th><td class="amount">${escapeHtml(formatPkr(sal.allowances))}</td></tr>
+            <tr><th>Deductions</th><td class="amount">${escapeHtml(formatPkr(sal.deductions))}</td><th>Net Payable</th><td class="amount" style="color: #047857;">${escapeHtml(formatPkr(sal.net_salary))}</td></tr>
+            <tr><th>Amount Disbursed</th><td class="amount" style="font-weight: bold;">${escapeHtml(formatPkr(sal.amount_paid))}</td><th>Remaining Balance Due</th><td class="amount" style="color: #b91c1c;">${escapeHtml(formatPkr(sal.balance_due))}</td></tr>
+            <tr><th>Payment Status</th><td><strong>${safeStatus}</strong></td><th>Payment Method</th><td>${safeMethod}</td></tr>
+            <tr><th>Disbursal Date</th><td>${safeDate}</td><th>Authorized By</th><td>${safePaidBy}</td></tr>
           </table>
           <div class="footer">
             <div class="signature">Faculty Receiver's Signature</div>
