@@ -109,7 +109,7 @@ export const ManualStudentForm: React.FC<ManualStudentFormProps> = ({ onSuccess 
         <div>
           <h3 className="text-base font-bold text-slate-900">Direct Student Admission Form</h3>
           <p className="text-xs text-slate-500 mt-0.5">
-            Manually enter and register an individual student directly into the MongoDB database.
+            Manually enter and register an individual student into the school registry.
           </p>
         </div>
         <span className="px-3 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">

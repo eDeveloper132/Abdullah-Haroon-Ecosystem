@@ -138,9 +138,11 @@ export declare const getStudentFeeLedger: (idOrGr: string) => Promise<{
  */
 export declare const deleteStudentById: (idOrGr: string) => Promise<{
     success: boolean;
+    statusCode: number;
     message: string;
     data: null;
 } | {
+    statusCode?: never;
     success: boolean;
     message: string;
     data: import("mongoose").Document<unknown, {}, IStudent, {}, import("mongoose").DefaultSchemaOptions> & IStudent & Required<{
@@ -153,12 +155,16 @@ export declare const deleteStudentById: (idOrGr: string) => Promise<{
 }>;
 /**
  * Update a student record by ID or GR Number
+ * - Whitelists updatable fields (blocks mutating gr_number)
+ * - Loads existing record and saves via document so Orphanage invariants can never be bypassed
  */
-export declare const updateStudentById: (idOrGr: string, updates: any) => Promise<{
+export declare const updateStudentById: (idOrGr: string, rawUpdates: any) => Promise<{
     success: boolean;
+    statusCode: number;
     message: string;
     data: null;
 } | {
+    statusCode?: never;
     success: boolean;
     message: string;
     data: import("mongoose").Document<unknown, {}, IStudent, {}, import("mongoose").DefaultSchemaOptions> & IStudent & Required<{

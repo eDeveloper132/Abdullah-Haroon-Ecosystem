@@ -78,7 +78,7 @@ export const ReceiptSlipModal: React.FC<ReceiptSlipModalProps> = ({
               Lady Nusrat Haroon School
             </h2>
             <p className="text-[10px] text-slate-500 font-medium">
-              Student Master & Fee Management Engine • Official Fee Receipt
+              Official Tuition Fee Receipt
             </p>
           </div>
 

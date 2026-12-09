@@ -494,7 +494,7 @@ export default function VouchersPage() {
                 </p>
               </div>
               <span className="px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
-                Section 5 View 3
+                Student Ledger
               </span>
             </div>
 

@@ -40,7 +40,7 @@ export const VoucherStatsCards: React.FC<VoucherStatsCardsProps> = ({ stats }) =
       </div>
 
       <div className="bg-white p-3.5 rounded-2xl border border-slate-200/90 shadow-2xs col-span-2 sm:col-span-1">
-        <div className="text-[11px] text-purple-600 font-semibold uppercase tracking-wider">Exempt (Dar-ul-Kafala)</div>
+        <div className="text-[11px] text-purple-600 font-semibold uppercase tracking-wider">Exempt (Orphanage)</div>
         <div className="text-xl sm:text-2xl font-black text-purple-600 mt-1">{stats.exemptCount}</div>
       </div>
     </div>

@@ -1,17 +1,16 @@
 import { type ISalary } from "../models/salary.model.js";
-import { type IExpense } from "../models/expense.model.js";
 /**
- * Generate sequential salary slip number e.g. SAL-YYYYMM-001
+ * Generate sequential salary slip number e.g. SAL-YYYYMM-001 using atomic counter
  */
 export declare const getNextSalarySlipNo: (month: string) => Promise<string>;
 /**
- * Generate sequential expense voucher number e.g. EXP-YYYYMM-001
+ * Generate sequential expense voucher number e.g. EXP-YYYYMM-001 using atomic counter
  */
 export declare const getNextExpenseVoucherNo: () => Promise<string>;
 /**
- * Bulk generate monthly salary slips for all active teachers
+ * Bulk generate monthly salary slips for all active teachers (no N+1 queries, atomic sequence block)
  */
-export declare const generateMonthlySalaries: (month: string, operator?: string) => Promise<{
+export declare const generateMonthlySalaries: (month: string, operator?: string, operatorId?: string) => Promise<{
     success: boolean;
     message: string;
     month: string;
@@ -45,6 +44,7 @@ export declare const fetchSalaries: (params?: {
 }>;
 /**
  * Disburse full or partial salary payment to teacher
+ * - Blocks already-Paid slips, <= 0 payments, and overpayments (> balance_due)
  */
 export declare const disburseSalary: (idOrSlipNo: string, payload: {
     amount_paid: number;
@@ -52,11 +52,25 @@ export declare const disburseSalary: (idOrSlipNo: string, payload: {
     reference_no?: string;
     notes?: string;
     operator?: string;
+    operatorId?: string;
 }) => Promise<{
     success: boolean;
+    statusCode: number;
     message: string;
     data: null;
 } | {
+    success: boolean;
+    statusCode: number;
+    message: string;
+    data: import("mongoose").Document<unknown, {}, ISalary, {}, import("mongoose").DefaultSchemaOptions> & ISalary & Required<{
+        _id: import("mongoose").Types.ObjectId;
+    }> & {
+        __v: number;
+    } & {
+        id: string;
+    };
+} | {
+    statusCode?: never;
     success: boolean;
     message: string;
     data: import("mongoose").Document<unknown, {}, ISalary, {}, import("mongoose").DefaultSchemaOptions> & ISalary & Required<{
@@ -68,7 +82,7 @@ export declare const disburseSalary: (idOrSlipNo: string, payload: {
     };
 }>;
 /**
- * Record a school expense or operational due
+ * Record a school expense or operational due with strict amount & status validation
  */
 export declare const createExpense: (payload: {
     voucher_no?: string;
@@ -83,10 +97,16 @@ export declare const createExpense: (payload: {
     paid_to?: string;
     receipt_invoice_no?: string;
     notes?: string;
-}, operator?: string) => Promise<{
+}, operator?: string, operatorId?: string) => Promise<{
+    success: boolean;
+    statusCode: number;
+    message: string;
+    data: null;
+} | {
+    statusCode?: never;
     success: boolean;
     message: string;
-    data: import("mongoose").Document<unknown, {}, IExpense, {}, import("mongoose").DefaultSchemaOptions> & IExpense & Required<{
+    data: import("mongoose").Document<unknown, {}, import("../models/expense.model.js").IExpense, {}, import("mongoose").DefaultSchemaOptions> & import("../models/expense.model.js").IExpense & Required<{
         _id: import("mongoose").Types.ObjectId;
     }> & {
         __v: number;
@@ -95,7 +115,7 @@ export declare const createExpense: (payload: {
     };
 }>;
 /**
- * Fetch paginated expenses with filters
+ * Fetch paginated expenses with filters (inclusive end-of-day to_date)
  */
 export declare const fetchExpenses: (params?: {
     category?: string | undefined;
@@ -108,7 +128,7 @@ export declare const fetchExpenses: (params?: {
     limit?: number | undefined;
 }) => Promise<{
     success: boolean;
-    data: (IExpense & Required<{
+    data: (import("../models/expense.model.js").IExpense & Required<{
         _id: import("mongoose").Types.ObjectId;
     }> & {
         __v: number;
@@ -120,20 +140,33 @@ export declare const fetchExpenses: (params?: {
     count: number;
 }>;
 /**
- * Pay outstanding due on an expense voucher
+ * Pay outstanding due on an expense voucher (supports ObjectId or voucher_no, blocks overpayment)
  */
 export declare const payExpenseDue: (expenseId: string, payload: {
     amount_paid: number;
     payment_method?: "Cash" | "Bank Transfer" | "Cheque";
     notes?: string;
-}, operator?: string) => Promise<{
+}, operator?: string, operatorId?: string) => Promise<{
     success: boolean;
+    statusCode: number;
     message: string;
     data: null;
 } | {
     success: boolean;
+    statusCode: number;
     message: string;
-    data: import("mongoose").Document<unknown, {}, IExpense, {}, import("mongoose").DefaultSchemaOptions> & IExpense & Required<{
+    data: import("mongoose").Document<unknown, {}, import("../models/expense.model.js").IExpense, {}, import("mongoose").DefaultSchemaOptions> & import("../models/expense.model.js").IExpense & Required<{
+        _id: import("mongoose").Types.ObjectId;
+    }> & {
+        __v: number;
+    } & {
+        id: string;
+    };
+} | {
+    statusCode?: never;
+    success: boolean;
+    message: string;
+    data: import("mongoose").Document<unknown, {}, import("../models/expense.model.js").IExpense, {}, import("mongoose").DefaultSchemaOptions> & import("../models/expense.model.js").IExpense & Required<{
         _id: import("mongoose").Types.ObjectId;
     }> & {
         __v: number;
@@ -142,16 +175,18 @@ export declare const payExpenseDue: (expenseId: string, payload: {
     };
 }>;
 /**
- * Delete expense record
+ * Delete Pending (unpaid) expense record; protects Paid/Partial expenses from financial tampering
  */
-export declare const deleteExpense: (expenseId: string, operator?: string) => Promise<{
+export declare const deleteExpense: (expenseId: string, operator?: string, operatorId?: string) => Promise<{
     success: boolean;
+    statusCode: number;
     message: string;
     data: null;
 } | {
+    statusCode?: never;
     success: boolean;
     message: string;
-    data: import("mongoose").Document<unknown, {}, IExpense, {}, import("mongoose").DefaultSchemaOptions> & IExpense & Required<{
+    data: import("mongoose").Document<unknown, {}, import("../models/expense.model.js").IExpense, {}, import("mongoose").DefaultSchemaOptions> & import("../models/expense.model.js").IExpense & Required<{
         _id: import("mongoose").Types.ObjectId;
     }> & {
         __v: number;
@@ -160,7 +195,7 @@ export declare const deleteExpense: (expenseId: string, operator?: string) => Pr
     };
 }>;
 /**
- * Compute executive accounts overview: Incomes, Salaries, General Expenses, Net Balance, and Dues
+ * Compute executive accounts overview: Incomes (excluding reversed payments), Salaries, General Expenses, Net Balance, and Dues
  */
 export declare const computeAccountsOverview: () => Promise<{
     incomes: {

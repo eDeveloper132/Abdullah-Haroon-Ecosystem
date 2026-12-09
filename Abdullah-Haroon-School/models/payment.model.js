@@ -13,6 +13,12 @@ const FeePaymentSchema = new Schema({
         index: true,
         trim: true,
     },
+    billing_month: {
+        type: String,
+        index: true,
+        trim: true,
+        default: "",
+    },
     gr_number: {
         type: String,
         required: [true, "GR Number is required"],
@@ -48,19 +54,33 @@ const FeePaymentSchema = new Schema({
     recorded_by_name: {
         type: String,
         required: true,
-        default: "Miss Hina",
+        default: "Portal Administrator",
         trim: true,
     },
     recorded_by_user_id: {
         type: String,
         required: true,
-        default: "USR-102",
+        default: "SYSTEM-PORTAL",
         trim: true,
     },
     payment_method: {
         type: String,
         default: "Cash",
         trim: true,
+    },
+    status: {
+        type: String,
+        enum: ["Completed", "Reversed"],
+        default: "Completed",
+        index: true,
+    },
+    reversed_at: {
+        type: Date,
+        default: null,
+    },
+    reversal_reason: {
+        type: String,
+        default: "",
     },
     notes: {
         type: String,

@@ -37,6 +37,7 @@ export interface IFeeVoucher extends Document {
     paid_date?: Date | null;
     collected_by?: string;
     notes?: string;
+    is_reversed?: boolean;
     audit_logs: IAuditLog[];
     createdAt: Date;
     updatedAt: Date;

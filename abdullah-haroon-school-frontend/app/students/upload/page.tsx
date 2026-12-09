@@ -121,7 +121,7 @@ export default function StudentUploadPage() {
         continue;
       }
 
-      updateRowStatus(row.id, "uploading", "Sending to MongoDB...");
+      updateRowStatus(row.id, "uploading", "Saving student record...");
 
       const payload: StudentPayload = {
         gr_number: row.gr_number,
@@ -143,7 +143,7 @@ export default function StudentUploadPage() {
           if (response.action === "skipped" || response.skipped) {
             updateRowStatus(row.id, "skipped", response.message || "Duplicate skipped", "skipped");
           } else {
-            updateRowStatus(row.id, "success", response.message || "Saved in database", "created");
+            updateRowStatus(row.id, "success", response.message || "Student record saved", "created");
           }
         } else {
           updateRowStatus(row.id, "error", response.message || "Failed to save");

@@ -136,7 +136,7 @@ export const StudentDatabaseView: React.FC<StudentDatabaseViewProps> = ({
       {/* Header & Controls */}
       <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold text-slate-900">Student Admissions Database</h2>
+          <h2 className="text-xl font-bold text-slate-900">Student Admissions Registry</h2>
           <p className="text-xs text-slate-600 mt-1">
             Student master records, locked individual monthly fees, lifecycle tracking (Active vs. Left), and fee ledgers.
           </p>
@@ -181,7 +181,7 @@ export const StudentDatabaseView: React.FC<StudentDatabaseViewProps> = ({
             <div className="text-2xl font-bold text-rose-600 mt-1">{stats.left ?? (stats.total - stats.active)}</div>
           </div>
           <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
-            <div className="text-xs font-medium text-teal-600">Orphanage (Ashiana Free)</div>
+            <div className="text-xs font-medium text-teal-600">Orphanage (Fee Exempt)</div>
             <div className="text-2xl font-bold text-teal-600 mt-1">{stats.feeExempt}</div>
           </div>
         </div>
@@ -291,7 +291,7 @@ export const StudentDatabaseView: React.FC<StudentDatabaseViewProps> = ({
               >
                 <option value="all">All Categories</option>
                 <option value="Regular">Regular Students</option>
-                <option value="Orphanage">Orphanage (Ashiana)</option>
+                <option value="Orphanage">Orphanage (Fee Exempt)</option>
               </select>
             </div>
 
@@ -385,7 +385,7 @@ export const StudentDatabaseView: React.FC<StudentDatabaseViewProps> = ({
                             : "bg-slate-100 text-slate-700"
                         }`}
                       >
-                        {isOrphanage ? "Orphanage (Ashiana)" : "Regular"}
+                        {isOrphanage ? "Orphanage (Exempt)" : "Regular"}
                       </span>
                     </td>
                     <td className="py-3 px-3 text-right font-mono font-bold">
@@ -617,7 +617,7 @@ export const StudentDatabaseView: React.FC<StudentDatabaseViewProps> = ({
               <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
                 <span className="text-[10px] text-slate-500 font-semibold uppercase block">Category</span>
                 <span className="font-semibold text-slate-800">
-                  {drawerStudent.student_type?.toLowerCase() === "orphanage" ? "Orphanage (Ashiana)" : "Regular Student"}
+                  {drawerStudent.student_type?.toLowerCase() === "orphanage" ? "Orphanage (Fee Exempt)" : "Regular Student"}
                 </span>
               </div>
             </div>

@@ -1,4 +1,5 @@
 import { connectDB } from "../db/mongoose.js";
+import { parsePagination } from "../utils/parsers.js";
 import { sanitizeStudent, validateStudent, saveStudentOrSkip, processBatchStudents, fetchStudentsList, computeStudentStats, deleteStudentById, updateStudentById, batchDeleteStudents, toggleStudentStatus, getStudentFeeLedger, } from "../services/student.service.js";
 /**
  * POST /api/data/upload
@@ -62,9 +63,7 @@ export const uploadData = async (req, res) => {
  */
 export const getStudents = async (req, res) => {
     try {
-        await connectDB();
-        const page = Math.max(1, parseInt(String(req.query.page || "1"), 10));
-        const limit = Math.min(100, Math.max(1, parseInt(String(req.query.limit || "20"), 10)));
+        const { page, limit } = parsePagination(req.query.page, req.query.limit, 20, 100);
         const q = req.query.q ? String(req.query.q).trim() : undefined;
         const status = req.query.status ? String(req.query.status).trim() : undefined;
         const class_name = req.query.class_name ? String(req.query.class_name).trim() : undefined;
@@ -79,7 +78,7 @@ export const getStudents = async (req, res) => {
         console.error("Error in getStudents controller:", error);
         res.status(500).json({
             success: false,
-            message: error.message || "Failed to retrieve student records.",
+            message: "Failed to retrieve student records.",
         });
     }
 };
@@ -122,7 +121,7 @@ export const deleteStudent = async (req, res) => {
         }
         const result = await deleteStudentById(id);
         if (!result.success) {
-            res.status(404).json(result);
+            res.status(result.statusCode || 404).json(result);
             return;
         }
         res.status(200).json(result);
@@ -154,7 +153,7 @@ export const updateStudent = async (req, res) => {
         const updates = req.body;
         const result = await updateStudentById(id, updates);
         if (!result.success) {
-            res.status(404).json(result);
+            res.status(result.statusCode || 404).json(result);
             return;
         }
         res.status(200).json(result);

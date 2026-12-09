@@ -15,7 +15,7 @@ export interface LogAuditParams {
     details?: Record<string, any>;
 }
 /**
- * Record a single audit entry asynchronously with exact server timestamp
+ * Record a single append-only, hash-chained audit entry with canonical Asia/Karachi timestamp.
  */
 export declare const recordAuditEvent: (params: LogAuditParams) => Promise<IAuditLog | null>;
 export interface FetchAuditLogsParams {
@@ -29,7 +29,7 @@ export interface FetchAuditLogsParams {
     limit?: number | undefined;
 }
 /**
- * Fetch paginated audit logs with multi-dimensional filtering
+ * Fetch paginated audit logs with safe regex escaping and non-clobbering $and filters
  */
 export declare const fetchAuditLogs: (params?: FetchAuditLogsParams) => Promise<{
     success: boolean;
@@ -66,40 +66,6 @@ export declare const fetchAuditLogs: (params?: FetchAuditLogsParams) => Promise<
     operators: string[];
 } | {
     success: boolean;
-    data: {
-        _id: import("mongoose").Types.ObjectId;
-        action: string;
-        action_category: string;
-        entity_type: string;
-        entity_id: string;
-        student_gr: string;
-        student_name: string;
-        class_name: string;
-        amount: number;
-        operator_name: string;
-        operator_id: string;
-        description: string;
-        severity: string;
-        details: {
-            voucher_no: string;
-            billing_month: string;
-            due_date: Date | undefined;
-            payment_status: "Exempt" | "Paid" | "Partial" | "Unpaid";
-        };
-        created_date: string | undefined;
-        created_time: string | undefined;
-        createdAt: Date;
-    }[];
-    total: number;
-    page: number;
-    limit: number;
-    totalPages: number;
-    count: number;
-    categories: string[];
-    actions: string[];
-    operators: string[];
-} | {
-    success: boolean;
     data: (IAuditLog & Required<{
         _id: import("mongoose").Types.ObjectId;
     }> & {
@@ -115,55 +81,7 @@ export declare const fetchAuditLogs: (params?: FetchAuditLogsParams) => Promise<
     operators: string[];
 }>;
 /**
- * Aggregate comprehensive audit statistics & financial volume across entire school ecosystem
- */
-export declare const fetchAuditStats: () => Promise<{
-    totalEvents: number;
-    totalAuditLogs: number;
-    totalTransactions: number;
-    totalFinancialVolume: any;
-    totalCollectedVolume: any;
-    totalSalaryDisbursed: any;
-    totalExpensesVolume: any;
-    financialEvents: number;
-    reversalCount: any;
-    reversalsCount: any;
-    reversalAmount: any;
-    totalReversedVolume: any;
-    totalVouchersGenerated: number;
-    totalVouchersAudited: number;
-    totalRegisteredStudents: number;
-    activeStudents: number;
-    leftStudents: number;
-    totalTeachers: number;
-    activeTeachers: number;
-    totalAttendanceAudited: number;
-    activeStaffCount: number;
-    staffBreakdown: {
-        name: any;
-        userId: any;
-        transactionsCount: any;
-        volume: any;
-    }[];
-    operators: {
-        name: any;
-        id: any;
-        totalTransactions: any;
-        totalAmountCollected: any;
-    }[];
-    categoryBreakdown: {
-        _id: string;
-        count: number;
-    }[];
-    integrityStatus: {
-        status: string;
-        sequentialAuditPassed: boolean;
-        tamperDetected: boolean;
-        lastAuditCheck: string;
-    };
-}>;
-/**
- * Verify sequential numbering tamper-proof integrity for Vouchers and Receipts
+ * Verify per-month sequential numbering tamper-proof integrity for Vouchers and Receipts
  */
 export declare const verifyIntegrityCheck: () => Promise<{
     success: boolean;
@@ -180,14 +98,56 @@ export declare const verifyIntegrityCheck: () => Promise<{
             duplicatesDetected: string[];
             isTamperFree: boolean;
         };
-        overallStatus: "ANOMALY_DETECTED" | "VERIFIED_TAMPER_FREE";
-        timestamp: string;
+        overallStatus: string;
+        checkedAt: string;
     };
-    totalReceiptsChecked: number;
-    totalVouchersChecked: number;
-    integrityPassed: boolean;
-    errors: string[];
-    message: string;
-    verifiedAt: string;
+}>;
+/**
+ * Aggregate comprehensive audit statistics & real sequential integrity status
+ */
+export declare const fetchAuditStats: () => Promise<{
+    totalEvents: number;
+    totalAuditLogs: number;
+    totalTransactions: number;
+    totalFinancialVolume: any;
+    totalCollectedVolume: any;
+    totalSalaryDisbursed: any;
+    totalExpensesVolume: any;
+    financialEvents: number;
+    reversalCount: any;
+    reversalsCount: any;
+    reversalAmount: any;
+    totalReversedVolume: any;
+    totalVouchersGenerated: number;
+    totalVouchersAudited: number;
+    totalRegisteredStudents: any;
+    activeStudents: any;
+    leftStudents: any;
+    totalTeachers: any;
+    activeTeachers: any;
+    totalAttendanceAudited: number;
+    activeStaffCount: number;
+    staffBreakdown: {
+        name: any;
+        userId: any;
+        transactionsCount: any;
+        volume: any;
+    }[];
+    operators: {
+        name: any;
+        id: any;
+        totalTransactions: any;
+        totalAmountCollected: any;
+    }[];
+    categoryBreakdown: {
+        _id: any;
+        count: any;
+    }[];
+    integrityStatus: {
+        status: string;
+        sequentialAuditPassed: boolean;
+        tamperDetected: boolean;
+        lastAuditCheck: string;
+    };
 }>;
 //# sourceMappingURL=audit.service.d.ts.map

@@ -1,4 +1,5 @@
 import { connectDB } from "../db/mongoose.js";
+import { parsePagination } from "../utils/parsers.js";
 import { sanitizeFee, validateFee, saveFeeOrSkip, processBatchFees, fetchFeeList, computeFeeStats, deleteFeeById, updateFeeById, batchDeleteFees, } from "../services/fee.service.js";
 /**
  * POST /api/fee/upload
@@ -63,8 +64,7 @@ export const uploadFeeData = async (req, res) => {
 export const getFeeStructures = async (req, res) => {
     try {
         await connectDB();
-        const page = Math.max(1, parseInt(String(req.query.page || "1"), 10));
-        const limit = Math.min(100, Math.max(1, parseInt(String(req.query.limit || "20"), 10)));
+        const { page, limit } = parsePagination(req.query.page, req.query.limit, 20, 100);
         const q = req.query.q ? String(req.query.q).trim() : undefined;
         const result = await fetchFeeList(page, limit, q);
         res.status(200).json({

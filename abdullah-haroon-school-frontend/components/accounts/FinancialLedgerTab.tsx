@@ -115,7 +115,7 @@ export const FinancialLedgerTab: React.FC<FinancialLedgerTabProps> = ({
               <strong className="font-mono text-emerald-700">{formatPkr(overview?.incomes.totalFeeIncome)}</strong>
             </div>
             <div className="flex justify-between py-1 border-b border-slate-100">
-              <span className="text-slate-600">Donations / Dar-ul-Kafala Grants</span>
+              <span className="text-slate-600">Donations & Grants</span>
               <strong className="font-mono text-slate-600">{formatPkr(overview?.incomes.otherIncome)}</strong>
             </div>
             <div className="flex justify-between py-1 font-bold text-slate-900 bg-emerald-50/50 p-2 rounded-xl">

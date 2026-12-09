@@ -1,3 +1,4 @@
 import "dotenv/config";
-export declare const connectDB: () => Promise<void>;
+import mongoose from "mongoose";
+export declare const connectDB: () => Promise<typeof mongoose>;
 //# sourceMappingURL=mongoose.d.ts.map

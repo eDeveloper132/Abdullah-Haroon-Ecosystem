@@ -15,8 +15,10 @@ export interface IAuditLog extends Document {
     details?: Record<string, any>;
     created_date: string;
     created_time: string;
+    seq?: number;
+    prev_hash?: string;
+    entry_hash?: string;
     createdAt: Date;
-    updatedAt: Date;
 }
 export declare const AuditLog: Model<IAuditLog>;
 export default AuditLog;

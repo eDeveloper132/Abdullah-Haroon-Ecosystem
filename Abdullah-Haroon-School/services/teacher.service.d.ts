@@ -108,7 +108,7 @@ export declare const getTeacherById: (idOrTeacherId: string) => Promise<{
 /**
  * Update teacher profile
  */
-export declare const updateTeacher: (idOrTeacherId: string, updates: Partial<CreateTeacherInput>, operator?: string) => Promise<{
+export declare const updateTeacher: (idOrTeacherId: string, rawUpdates: Partial<CreateTeacherInput>, operator?: string, skipAudit?: boolean) => Promise<{
     success: boolean;
     message: string;
     data: null;
@@ -124,7 +124,7 @@ export declare const updateTeacher: (idOrTeacherId: string, updates: Partial<Cre
     };
 }>;
 /**
- * Toggle teacher active/left lifecycle status
+ * Toggle teacher active/left lifecycle status (logs a single canonical audit event)
  */
 export declare const toggleTeacherStatus: (idOrTeacherId: string, targetStatus: "Active" | "Left", operator?: string) => Promise<{
     success: boolean;
@@ -142,13 +142,15 @@ export declare const toggleTeacherStatus: (idOrTeacherId: string, targetStatus: 
     };
 }>;
 /**
- * Delete a teacher record
+ * Delete a teacher record (protected if payroll history exists)
  */
 export declare const deleteTeacher: (idOrTeacherId: string, operator?: string) => Promise<{
     success: boolean;
+    statusCode: number;
     message: string;
     data: null;
 } | {
+    statusCode?: never;
     success: boolean;
     message: string;
     data: import("mongoose").Document<unknown, {}, ITeacher, {}, import("mongoose").DefaultSchemaOptions> & ITeacher & Required<{

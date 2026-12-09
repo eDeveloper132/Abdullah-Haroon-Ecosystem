@@ -1,22 +1,15 @@
 import { Teacher } from "../models/teacher.model.js";
+import { Salary } from "../models/salary.model.js";
+import { findTrueMaxSuffix, getNextSequence } from "../models/counter.model.js";
 import { recordAuditEvent } from "./audit.service.js";
-import { escapeRegex, parseNumber } from "../utils/parsers.js";
+import { escapeRegex, parseNumber, parsePagination } from "../utils/parsers.js";
 /**
  * Generate sequential teacher ID e.g. TCH-001, TCH-002...
  */
 export const getNextTeacherId = async () => {
-    const latest = await Teacher.findOne({ teacher_id: /^TCH-\d+$/ })
-        .sort({ teacher_id: -1 })
-        .lean();
-    if (!latest) {
-        return "TCH-001";
-    }
-    const match = latest.teacher_id.match(/^TCH-(\d+)$/);
-    if (match && match[1]) {
-        const nextSeq = parseInt(match[1], 10) + 1;
-        return `TCH-${String(nextSeq).padStart(3, "0")}`;
-    }
-    return "TCH-001";
+    const existingMax = await findTrueMaxSuffix(Teacher, "teacher_id", /^TCH-\d+$/);
+    const nextSeq = await getNextSequence("TCH", existingMax);
+    return `TCH-${String(nextSeq).padStart(3, "0")}`;
 };
 /**
  * Batch create or update teachers from Excel / bulk payload
@@ -289,42 +282,83 @@ export const getTeacherById = async (idOrTeacherId) => {
 /**
  * Update teacher profile
  */
-export const updateTeacher = async (idOrTeacherId, updates, operator = "Miss Hina") => {
-    let filter = { teacher_id: idOrTeacherId.trim() };
-    if (idOrTeacherId.match(/^[0-9a-fA-F]{24}$/)) {
-        filter = { _id: idOrTeacherId };
+export const updateTeacher = async (idOrTeacherId, rawUpdates, operator = "Portal Administrator", skipAudit = false) => {
+    const trimmed = String(idOrTeacherId || "").trim();
+    const filter = /^[0-9a-fA-F]{24}$/.test(trimmed)
+        ? { _id: trimmed }
+        : { teacher_id: trimmed };
+    const updates = {};
+    const allowedStringFields = [
+        "name",
+        "father_or_husband_name",
+        "cnic",
+        "phone",
+        "email",
+        "qualification",
+        "designation",
+        "subject_specialization",
+        "address",
+        "bank_account_info",
+        "notes",
+    ];
+    for (const field of allowedStringFields) {
+        if (typeof rawUpdates[field] === "string") {
+            updates[field] = rawUpdates[field].trim();
+        }
     }
-    if (updates.monthly_base_salary !== undefined) {
-        updates.monthly_base_salary = Math.max(0, parseNumber(updates.monthly_base_salary, 0));
+    if (rawUpdates.monthly_base_salary !== undefined) {
+        const parsedSalary = parseNumber(rawUpdates.monthly_base_salary, NaN);
+        if (!Number.isFinite(parsedSalary) || parsedSalary < 0) {
+            return {
+                success: false,
+                message: "monthly_base_salary must be a valid non-negative number.",
+                data: null,
+            };
+        }
+        updates.monthly_base_salary = parsedSalary;
     }
-    if (typeof updates.assigned_classes === "string") {
-        updates.assigned_classes = updates.assigned_classes.split(",").map((c) => c.trim()).filter(Boolean);
+    if (typeof rawUpdates.assigned_classes === "string") {
+        updates.assigned_classes = rawUpdates.assigned_classes
+            .split(",")
+            .map((c) => c.trim())
+            .filter(Boolean);
     }
-    if (updates.status) {
-        const isLeft = updates.status.toLowerCase() === "left";
+    else if (Array.isArray(rawUpdates.assigned_classes)) {
+        updates.assigned_classes = rawUpdates.assigned_classes
+            .map((c) => String(c).trim())
+            .filter(Boolean);
+    }
+    if (rawUpdates.joining_date !== undefined && rawUpdates.joining_date !== "") {
+        const jd = new Date(rawUpdates.joining_date);
+        if (!isNaN(jd.getTime()))
+            updates.joining_date = jd;
+    }
+    if (rawUpdates.status) {
+        const isLeft = rawUpdates.status.toLowerCase() === "left";
         updates.status = isLeft ? "Left" : "Active";
         updates.left_date = isLeft ? new Date() : null;
     }
-    const updated = await Teacher.findOneAndUpdate(filter, { $set: updates }, { new: true });
+    const updated = await Teacher.findOneAndUpdate(filter, { $set: updates }, { new: true, runValidators: true });
     if (!updated) {
         return {
             success: false,
-            message: `Teacher with identifier "${idOrTeacherId}" not found.`,
+            message: `Teacher with identifier "${trimmed}" not found.`,
             data: null,
         };
     }
-    // Audit log
-    recordAuditEvent({
-        action: "TEACHER_UPDATED",
-        action_category: "Administrative",
-        entity_type: "Teacher",
-        entity_id: updated.teacher_id,
-        operator_name: operator,
-        operator_id: "USR-102",
-        description: `Teacher ${updated.name} (ID #${updated.teacher_id}) profile updated.`,
-        severity: "Info",
-        details: updates,
-    }).catch(() => { });
+    if (!skipAudit) {
+        await recordAuditEvent({
+            action: "TEACHER_UPDATED",
+            action_category: "Faculty",
+            entity_type: "Teacher",
+            entity_id: updated.teacher_id,
+            operator_name: operator,
+            operator_id: "SYSTEM-PORTAL",
+            description: `Teacher ${updated.name} (ID #${updated.teacher_id}) profile updated.`,
+            severity: "Info",
+            details: updates,
+        });
+    }
     return {
         success: true,
         message: `Teacher ${updated.name} (ID #${updated.teacher_id}) updated successfully.`,
@@ -332,63 +366,70 @@ export const updateTeacher = async (idOrTeacherId, updates, operator = "Miss Hin
     };
 };
 /**
- * Toggle teacher active/left lifecycle status
+ * Toggle teacher active/left lifecycle status (logs a single canonical audit event)
  */
-export const toggleTeacherStatus = async (idOrTeacherId, targetStatus, operator = "Miss Hina") => {
+export const toggleTeacherStatus = async (idOrTeacherId, targetStatus, operator = "Portal Administrator") => {
     const isLeft = targetStatus.toLowerCase() === "left";
     const res = await updateTeacher(idOrTeacherId, {
         status: isLeft ? "Left" : "Active",
-    }, operator);
+    }, operator, true);
     if (res.success && res.data) {
-        recordAuditEvent({
+        await recordAuditEvent({
             action: isLeft ? "TEACHER_LEFT" : "TEACHER_REACTIVATED",
             action_category: "Faculty",
             entity_type: "Teacher",
             entity_id: res.data.teacher_id,
             operator_name: operator,
-            operator_id: "USR-102",
+            operator_id: "SYSTEM-PORTAL",
             description: isLeft
                 ? `Faculty member ${res.data.name} (ID #${res.data.teacher_id}) marked as Left.`
                 : `Faculty member ${res.data.name} (ID #${res.data.teacher_id}) reactivated to Active.`,
             severity: isLeft ? "Warning" : "Success",
             details: { teacher_id: res.data.teacher_id, newStatus: res.data.status },
-        }).catch(() => { });
+        });
     }
     return res;
 };
 /**
- * Delete a teacher record
+ * Delete a teacher record (protected if payroll history exists)
  */
-export const deleteTeacher = async (idOrTeacherId, operator = "Miss Hina") => {
-    let deleted = null;
-    if (idOrTeacherId.match(/^[0-9a-fA-F]{24}$/)) {
-        deleted = await Teacher.findByIdAndDelete(idOrTeacherId);
-    }
-    if (!deleted) {
-        deleted = await Teacher.findOneAndDelete({ teacher_id: idOrTeacherId.trim() });
-    }
-    if (!deleted) {
+export const deleteTeacher = async (idOrTeacherId, operator = "Portal Administrator") => {
+    const trimmed = String(idOrTeacherId || "").trim();
+    const teacher = /^[0-9a-fA-F]{24}$/.test(trimmed)
+        ? await Teacher.findById(trimmed)
+        : await Teacher.findOne({ teacher_id: trimmed });
+    if (!teacher) {
         return {
             success: false,
-            message: `Teacher with identifier "${idOrTeacherId}" not found.`,
+            statusCode: 404,
+            message: `Teacher with identifier "${trimmed}" not found.`,
             data: null,
         };
     }
-    // Audit log
-    recordAuditEvent({
+    const salaryCount = await Salary.countDocuments({ teacher_id: teacher.teacher_id });
+    if (salaryCount > 0) {
+        return {
+            success: false,
+            statusCode: 409,
+            message: `Cannot permanently delete ${teacher.name} (${teacher.teacher_id}) because ${salaryCount} payroll slip(s) exist. Mark teacher as "Left" instead.`,
+            data: null,
+        };
+    }
+    await Teacher.deleteOne({ _id: teacher._id });
+    await recordAuditEvent({
         action: "TEACHER_DELETED",
-        action_category: "Administrative",
+        action_category: "Faculty",
         entity_type: "Teacher",
-        entity_id: deleted.teacher_id,
+        entity_id: teacher.teacher_id,
         operator_name: operator,
-        operator_id: "USR-102",
-        description: `Teacher ${deleted.name} (ID #${deleted.teacher_id}) removed from system.`,
+        operator_id: "SYSTEM-PORTAL",
+        description: `Teacher ${teacher.name} (ID #${teacher.teacher_id}) removed from system.`,
         severity: "Critical",
-    }).catch(() => { });
+    });
     return {
         success: true,
-        message: `Teacher ${deleted.name} (ID #${deleted.teacher_id}) successfully deleted.`,
-        data: deleted,
+        message: `Teacher ${teacher.name} (ID #${teacher.teacher_id}) successfully deleted.`,
+        data: teacher,
     };
 };
 /**

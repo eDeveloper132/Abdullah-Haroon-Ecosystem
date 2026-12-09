@@ -200,9 +200,9 @@ function LoginForm() {
           <div className="mt-6 pt-5 border-t border-slate-100 flex items-center justify-between text-[10px] text-slate-400">
             <span className="flex items-center gap-1">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-              SHA-256 Protected
+              Authorized Access Only
             </span>
-            <span>Zero-Sample Production Data</span>
+            <span>Official School Portal</span>
           </div>
         </div>
       </div>

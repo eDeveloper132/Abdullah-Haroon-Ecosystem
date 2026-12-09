@@ -53,7 +53,7 @@ async function handleProxy(
     return NextResponse.json(
       {
         success: false,
-        message: "Server configuration error: BACKEND_URL is not configured.",
+        message: "Service configuration error. Please contact the school IT administrator.",
       },
       { status: 503 }
     );
@@ -65,7 +65,7 @@ async function handleProxy(
       {
         success: false,
         message:
-          "Server configuration error: BACKEND_API_SECRET or SECRET_CODE is not configured.",
+          "Service authentication is not configured. Please contact the school IT administrator.",
       },
       { status: 503 }
     );
@@ -133,8 +133,8 @@ async function handleProxy(
       parsed = {
         success: false,
         message: upstream.ok
-          ? "Unexpected non-JSON response from backend."
-          : `Backend service error (HTTP ${upstream.status}).`,
+          ? "Unexpected response from the server. Please try again."
+          : `Unable to complete the request (Error ${upstream.status}).`,
       };
     }
 
@@ -144,7 +144,7 @@ async function handleProxy(
     return NextResponse.json(
       {
         success: false,
-        message: "Unable to reach school backend service. Please try again.",
+        message: "Unable to reach the school server. Please try again.",
       },
       { status: 502 }
     );

@@ -1,47 +1,41 @@
-import type { Request, Response } from "express";
+import type { Response } from "express";
+import type { AuthenticatedRequest } from "../middleware/security.middleware.js";
 /**
  * POST /api/vouchers/generate
  * One-Click Bulk Monthly Voucher Generation
  */
-export declare const generateVouchersHandler: (req: Request, res: Response) => Promise<void>;
+export declare const generateVouchersHandler: (req: AuthenticatedRequest, res: Response) => Promise<void>;
 /**
  * GET /api/vouchers/list
- * Fetch vouchers with class, section, status, search filtering, and printing sort
  */
-export declare const listVouchersHandler: (req: Request, res: Response) => Promise<void>;
+export declare const listVouchersHandler: (req: AuthenticatedRequest, res: Response) => Promise<void>;
 /**
  * POST /api/vouchers/collect
- * Fee Collection & Digital Receipt Generation (REC-YYYYMM-XXX)
+ * Uses server-verified operator context and authoritative server timestamp.
  */
-export declare const collectFeeHandler: (req: Request, res: Response) => Promise<void>;
+export declare const collectFeeHandler: (req: AuthenticatedRequest, res: Response) => Promise<void>;
 /**
  * GET /api/vouchers/stats
- * Aggregate voucher metrics (Total billed, collected, arrears, exempt)
  */
-export declare const voucherStatsHandler: (req: Request, res: Response) => Promise<void>;
+export declare const voucherStatsHandler: (req: AuthenticatedRequest, res: Response) => Promise<void>;
 /**
  * DELETE /api/vouchers/:id
- * Delete a fee voucher by ID or voucher number
  */
-export declare const deleteVoucherHandler: (req: Request, res: Response) => Promise<void>;
+export declare const deleteVoucherHandler: (req: AuthenticatedRequest, res: Response) => Promise<void>;
 /**
  * POST /api/vouchers/batch-delete
- * Bulk delete vouchers
  */
-export declare const batchDeleteVouchersHandler: (req: Request, res: Response) => Promise<void>;
+export declare const batchDeleteVouchersHandler: (req: AuthenticatedRequest, res: Response) => Promise<void>;
 /**
  * POST /api/vouchers/reverse
- * Reverse a fee collection (Cashier Refund / Reversal)
  */
-export declare const reverseFeeHandler: (req: Request, res: Response) => Promise<void>;
+export declare const reverseFeeHandler: (req: AuthenticatedRequest, res: Response) => Promise<void>;
 /**
  * POST /api/vouchers/create-single
- * Manually issue a single voucher
  */
-export declare const createSingleVoucherHandler: (req: Request, res: Response) => Promise<void>;
+export declare const createSingleVoucherHandler: (req: AuthenticatedRequest, res: Response) => Promise<void>;
 /**
  * GET /api/vouchers/receipts
- * Fetch paid receipts ledger
  */
-export declare const listReceiptsHandler: (req: Request, res: Response) => Promise<void>;
+export declare const listReceiptsHandler: (req: AuthenticatedRequest, res: Response) => Promise<void>;
 //# sourceMappingURL=voucher.controller.d.ts.map

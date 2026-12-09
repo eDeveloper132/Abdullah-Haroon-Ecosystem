@@ -57,13 +57,13 @@ const AuditLogSchema = new Schema({
     operator_name: {
         type: String,
         required: true,
-        default: "Miss Hina",
+        default: "Portal Administrator",
         trim: true,
     },
     operator_id: {
         type: String,
         required: true,
-        default: "USR-102",
+        default: "SYSTEM-PORTAL",
         trim: true,
         index: true,
     },
@@ -92,11 +92,35 @@ const AuditLogSchema = new Schema({
         required: true,
         trim: true,
     },
+    seq: {
+        type: Number,
+        index: true,
+        default: null,
+    },
+    prev_hash: {
+        type: String,
+        default: "",
+    },
+    entry_hash: {
+        type: String,
+        index: true,
+        default: "",
+    },
 }, {
-    timestamps: true,
+    timestamps: { createdAt: true, updatedAt: false },
     collection: "audit_logs",
 });
 AuditLogSchema.index({ created_date: -1, createdAt: -1 });
+// Enforce append-only immutability on audit logs
+const blockAuditMutation = () => {
+    throw new Error("Audit logs are strictly immutable and cannot be modified or deleted.");
+};
+AuditLogSchema.pre("updateOne", blockAuditMutation);
+AuditLogSchema.pre("updateMany", blockAuditMutation);
+AuditLogSchema.pre("findOneAndUpdate", blockAuditMutation);
+AuditLogSchema.pre("deleteOne", blockAuditMutation);
+AuditLogSchema.pre("deleteMany", blockAuditMutation);
+AuditLogSchema.pre("findOneAndDelete", blockAuditMutation);
 export const AuditLog = mongoose.models.AuditLog || mongoose.model("AuditLog", AuditLogSchema);
 export default AuditLog;
 //# sourceMappingURL=audit.model.js.map

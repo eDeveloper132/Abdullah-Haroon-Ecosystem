@@ -140,7 +140,7 @@ export default function DashboardHome() {
           }
         />
 
-        {/* Dar-ul-Kafala Orphanage Exempt */}
+        {/* Orphanage Fee-Exempt Students */}
         <StatCard
           label="Orphanage Exempt"
           value={loading ? "..." : (studentStats?.feeExempt ?? 0)}
@@ -222,7 +222,7 @@ export default function DashboardHome() {
               </div>
               <h3 className="text-base sm:text-lg font-bold text-slate-900">Student Admissions</h3>
               <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                Manage student profiles, system-enforced GR numbers, class placements, Dar-ul-Kafala fee exemptions, and Excel batch imports.
+                Manage student profiles, unique GR numbers, class placements, orphanage fee exemptions, and Excel batch imports.
               </p>
             </div>
 
@@ -385,13 +385,13 @@ export default function DashboardHome() {
           <div className="space-y-1">
             <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              Live Ledger Status & Sequential Security
+              Financial & Billing Summary
             </span>
             <h3 className="text-base sm:text-lg font-black text-white">
-              Official Lady Nusrat Haroon Financial & Cryptographic Health
+              Lady Nusrat Haroon School Financial Overview
             </h3>
             <p className="text-xs text-slate-400">
-              Zero-discount enforcement • Tamper-proof sequential numbers • Strict Dar-ul-Kafala exemption
+              Standardized fee billing • Sequential voucher numbering • Orphanage fee exemption
             </p>
           </div>
 

@@ -84,7 +84,7 @@ export const saveFeeOrSkip = async (feeData: SanitizedFeeInput): Promise<FeeProc
       action: "skipped",
       isDuplicate: true,
       skipped: true,
-      message: `Class "${feeData.class_name}" ka fee structure pehle se database mein mojood hai. Is record ko chhorr kar agla pick kar liya gaya.`,
+      message: `Duplicate record skipped: Fee structure for "${feeData.class_name}" already exists.`,
       data: existing,
     };
   }
@@ -111,7 +111,7 @@ export const saveFeeOrSkip = async (feeData: SanitizedFeeInput): Promise<FeeProc
       action: "created",
       isDuplicate: false,
       skipped: false,
-      message: `Class "${feeData.class_name}" ka fee structure successfully save ho gaya.`,
+      message: `Fee structure for "${feeData.class_name}" saved successfully.`,
       data: saved,
     };
   } catch (err: any) {
@@ -120,7 +120,7 @@ export const saveFeeOrSkip = async (feeData: SanitizedFeeInput): Promise<FeeProc
         action: "skipped",
         isDuplicate: true,
         skipped: true,
-        message: `Class "${feeData.class_name}" ka fee structure pehle se database mein mojood hai. Skip kar diya gaya.`,
+        message: `Duplicate record skipped: Fee structure for "${feeData.class_name}" already exists.`,
         data: null,
       };
     }

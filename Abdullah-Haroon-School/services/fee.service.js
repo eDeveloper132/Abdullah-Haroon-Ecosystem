@@ -6,10 +6,10 @@ import { escapeRegex, parseBoolean, parseDate, parseNumber } from "../utils/pars
  */
 export const sanitizeFee = (payload) => {
     const class_name = payload.class_name ? String(payload.class_name).trim() : "";
-    const monthly_tuition_fee = parseNumber(payload.monthly_tuition_fee, 0);
-    const admission_fee = parseNumber(payload.admission_fee, 0);
-    const due_day_of_month = Math.min(31, Math.max(1, parseNumber(payload.due_day_of_month, 10)));
-    const late_fee_amount = parseNumber(payload.late_fee_amount, 0);
+    const monthly_tuition_fee = Math.max(0, parseNumber(payload.monthly_tuition_fee, 0));
+    const admission_fee = Math.max(0, parseNumber(payload.admission_fee, 0));
+    const due_day_of_month = Math.min(28, Math.max(1, parseNumber(payload.due_day_of_month, 10)));
+    const late_fee_amount = Math.max(0, parseNumber(payload.late_fee_amount, 0));
     const student_type = payload.student_type ? String(payload.student_type).trim() : undefined;
     const fee_exempt = payload.fee_exempt !== undefined && payload.fee_exempt !== null && payload.fee_exempt !== ""
         ? parseBoolean(payload.fee_exempt)
@@ -49,7 +49,7 @@ export const saveFeeOrSkip = async (feeData) => {
             action: "skipped",
             isDuplicate: true,
             skipped: true,
-            message: `Class "${feeData.class_name}" ka fee structure pehle se database mein mojood hai. Is record ko chhorr kar agla pick kar liya gaya.`,
+            message: `Duplicate record skipped: Fee structure for "${feeData.class_name}" already exists.`,
             data: existing,
         };
     }
@@ -73,7 +73,7 @@ export const saveFeeOrSkip = async (feeData) => {
             action: "created",
             isDuplicate: false,
             skipped: false,
-            message: `Class "${feeData.class_name}" ka fee structure successfully save ho gaya.`,
+            message: `Fee structure for "${feeData.class_name}" saved successfully.`,
             data: saved,
         };
     }
@@ -83,7 +83,7 @@ export const saveFeeOrSkip = async (feeData) => {
                 action: "skipped",
                 isDuplicate: true,
                 skipped: true,
-                message: `Class "${feeData.class_name}" ka fee structure pehle se database mein mojood hai. Skip kar diya gaya.`,
+                message: `Duplicate record skipped: Fee structure for "${feeData.class_name}" already exists.`,
                 data: null,
             };
         }

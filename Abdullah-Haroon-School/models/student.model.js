@@ -59,13 +59,26 @@ const StudentSchema = new Schema({
     timestamps: true,
 });
 // Enforce core business rules:
-// 1. Orphanage students have monthly_fee = 0 and fee_exempt = true permanently
-// 2. Normalize status to "Active" | "Left"
+// 1. Normalize gr_number to trimmed uppercase
+// 2. Orphanage students have monthly_fee = 0 and fee_exempt = true permanently
+// 3. Regular students strictly have fee_exempt = false (No Discounts Policy)
+// 4. Normalize status to "Active" | "Left"
 StudentSchema.pre("save", function () {
-    if (this.student_type && this.student_type.toLowerCase() === "orphanage") {
-        this.fee_exempt = true;
+    if (this.gr_number) {
+        this.gr_number = this.gr_number.trim().toUpperCase();
+    }
+    const normalizedType = (this.student_type || "Regular").trim().toLowerCase();
+    if (normalizedType === "orphanage" ||
+        normalizedType === "orphan" ||
+        normalizedType === "ashiana" ||
+        normalizedType === "dar-ul-kafala") {
         this.student_type = "Orphanage";
+        this.fee_exempt = true;
         this.monthly_fee = 0;
+    }
+    else {
+        this.student_type = "Regular";
+        this.fee_exempt = false;
     }
     if (this.status) {
         const s = this.status.trim().toLowerCase();

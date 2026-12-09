@@ -32,7 +32,7 @@ export const uploadFeeApi = async (payload: FeePayload): Promise<UploadApiRespon
   } catch (err: any) {
     return {
       success: false,
-      message: err.message || "Network error. Please check backend connection.",
+      message: err.message || "Unable to connect to the server. Please check your connection and try again.",
       error: err.message,
     };
   }

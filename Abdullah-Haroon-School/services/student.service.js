@@ -2,33 +2,33 @@ import { Student } from "../models/student.model.js";
 import { FeeVoucher } from "../models/voucher.model.js";
 import { FeePayment } from "../models/payment.model.js";
 import { recordAuditEvent } from "./audit.service.js";
-import { escapeRegex, parseBoolean, parseDate } from "../utils/parsers.js";
+import { escapeRegex, normalizeGrNumber, parseDate, parseNumber, } from "../utils/parsers.js";
 /**
  * Sanitize and normalize raw student payload from request
  */
 export const sanitizeStudent = (payload) => {
-    const gr_number = payload.gr_number !== undefined && payload.gr_number !== null
-        ? String(payload.gr_number).trim()
-        : "";
+    const gr_number = normalizeGrNumber(payload.gr_number);
     const student_name = payload.student_name ? String(payload.student_name).trim() : "";
     const father_name = payload.father_name ? String(payload.father_name).trim() : "";
     const class_name = payload.class_name ? String(payload.class_name).trim() : "";
     const section = payload.section ? String(payload.section).trim() : "";
-    // Enforce Orphanage rule: If student_type is Orphanage, fee_exempt is strictly true, monthly_fee is permanently 0
-    const rawType = payload.student_type ? String(payload.student_type).trim() : "Regular";
-    const isOrphanage = rawType.toLowerCase() === "orphanage";
-    const student_type = isOrphanage ? "Orphanage" : (rawType.charAt(0).toUpperCase() + rawType.slice(1).toLowerCase());
+    // Enforce Orphanage rule & No Discounts Policy:
+    // Orphanage => fee_exempt = true, monthly_fee = 0; Regular => fee_exempt = false
+    const rawType = payload.student_type ? String(payload.student_type).trim().toLowerCase() : "regular";
+    const isOrphanage = rawType === "orphanage" ||
+        rawType === "orphan" ||
+        rawType === "ashiana" ||
+        rawType === "dar-ul-kafala";
+    const student_type = isOrphanage ? "Orphanage" : "Regular";
     const rawStatus = payload.status ? String(payload.status).trim().toLowerCase() : "active";
     const status = rawStatus === "left" ? "Left" : "Active";
-    const fee_exempt = isOrphanage ? true : parseBoolean(payload.fee_exempt);
-    // Individual agreed monthly fee (PKR 0 for Orphanage)
-    const monthly_fee = isOrphanage
-        ? 0
-        : payload.monthly_fee !== undefined && payload.monthly_fee !== null && payload.monthly_fee !== ""
-            ? Math.max(0, Number(payload.monthly_fee))
-            : payload.fee !== undefined && payload.fee !== null && payload.fee !== ""
-                ? Math.max(0, Number(payload.fee))
-                : 0;
+    const fee_exempt = isOrphanage;
+    // Individual agreed monthly fee (PKR 0 for Orphanage; safe non-NaN parse for Regular)
+    const rawFee = payload.monthly_fee !== undefined && payload.monthly_fee !== null && payload.monthly_fee !== ""
+        ? payload.monthly_fee
+        : payload.fee;
+    const parsedFee = parseNumber(rawFee, 0);
+    const monthly_fee = isOrphanage ? 0 : Math.max(0, Number.isFinite(parsedFee) ? parsedFee : 0);
     const admission_date = parseDate(payload.admission_date);
     const left_date = status === "Left" ? (parseDate(payload.left_date) || new Date()) : null;
     return {
@@ -78,13 +78,13 @@ export const saveStudentOrSkip = async (studentData) => {
     if (existing) {
         const isSameGr = existing.gr_number === studentData.gr_number;
         const reason = isSameGr
-            ? `GR #${studentData.gr_number} (${existing.student_name}) pehle se database mein mojood hai`
-            : `Student "${studentData.student_name}" s/o "${studentData.father_name}" in class "${studentData.class_name}" (GR #${existing.gr_number}) pehle se mojood hai`;
+            ? `GR #${studentData.gr_number} (${existing.student_name}) already exists`
+            : `Student "${studentData.student_name}" s/o "${studentData.father_name}" in class "${studentData.class_name}" (GR #${existing.gr_number}) already exists`;
         return {
             action: "skipped",
             isDuplicate: true,
             skipped: true,
-            message: `Duplicate record: ${reason}. Is record ko chhorr kar agla pick kar liya gaya.`,
+            message: `Duplicate record skipped: ${reason}.`,
             data: existing,
         };
     }
@@ -111,7 +111,7 @@ export const saveStudentOrSkip = async (studentData) => {
             action: "created",
             isDuplicate: false,
             skipped: false,
-            message: `Student GR #${studentData.gr_number} (${studentData.student_name}) successfully save ho gaya.`,
+            message: `Student GR #${studentData.gr_number} (${studentData.student_name}) saved successfully.`,
             data: saved,
         };
     }
@@ -121,7 +121,7 @@ export const saveStudentOrSkip = async (studentData) => {
                 action: "skipped",
                 isDuplicate: true,
                 skipped: true,
-                message: `Duplicate GR #${studentData.gr_number} pehle se database mein mojood hai. Skip kar diya gaya.`,
+                message: `Duplicate record skipped: GR #${studentData.gr_number} already exists.`,
                 data: null,
             };
         }
@@ -373,20 +373,37 @@ export const getStudentFeeLedger = async (idOrGr) => {
  * Delete a student record by MongoDB ID or GR Number
  */
 export const deleteStudentById = async (idOrGr) => {
-    let deleted = null;
-    if (idOrGr.match(/^[0-9a-fA-F]{24}$/)) {
-        deleted = await Student.findByIdAndDelete(idOrGr);
+    const trimmed = String(idOrGr || "").trim();
+    const normalizedGr = normalizeGrNumber(trimmed);
+    let student = null;
+    if (/^[0-9a-fA-F]{24}$/.test(trimmed)) {
+        student = await Student.findById(trimmed);
     }
-    if (!deleted) {
-        deleted = await Student.findOneAndDelete({ gr_number: idOrGr.trim() });
+    if (!student) {
+        student = await Student.findOne({ gr_number: { $in: [trimmed, normalizedGr] } });
     }
-    if (!deleted) {
+    if (!student) {
         return {
             success: false,
-            message: `Student with identifier "${idOrGr}" not found.`,
+            statusCode: 404,
+            message: `Student with identifier "${trimmed}" not found.`,
             data: null,
         };
     }
+    const [voucherCount, paymentCount] = await Promise.all([
+        FeeVoucher.countDocuments({ gr_number: student.gr_number }),
+        FeePayment.countDocuments({ gr_number: student.gr_number }),
+    ]);
+    if (voucherCount > 0 || paymentCount > 0) {
+        return {
+            success: false,
+            statusCode: 409,
+            message: `Cannot permanently delete ${student.student_name} (GR #${student.gr_number}) because ${voucherCount} fee voucher(s) and ${paymentCount} payment receipt(s) exist. Mark the student as "Left" instead.`,
+            data: null,
+        };
+    }
+    await Student.deleteOne({ _id: student._id });
+    const deleted = student;
     try {
         await recordAuditEvent({
             action: "STUDENT_DELETED",
@@ -396,11 +413,11 @@ export const deleteStudentById = async (idOrGr) => {
             student_gr: deleted.gr_number,
             student_name: deleted.student_name,
             class_name: deleted.class_name,
-            operator_name: "Miss Hina",
-            operator_id: "USR-102",
+            operator_name: "Portal Administrator",
+            operator_id: "SYSTEM-PORTAL",
             description: `Student ${deleted.student_name} (GR #${deleted.gr_number}) permanently deleted from records.`,
             severity: "Critical",
-            details: { deletedRecord: deleted },
+            details: { gr_number: deleted.gr_number, student_name: deleted.student_name },
         });
     }
     catch (err) {
@@ -414,45 +431,85 @@ export const deleteStudentById = async (idOrGr) => {
 };
 /**
  * Update a student record by ID or GR Number
+ * - Whitelists updatable fields (blocks mutating gr_number)
+ * - Loads existing record and saves via document so Orphanage invariants can never be bypassed
  */
-export const updateStudentById = async (idOrGr, updates) => {
-    let filter = { gr_number: idOrGr.trim() };
-    if (idOrGr.match(/^[0-9a-fA-F]{24}$/)) {
-        filter = { _id: idOrGr };
-    }
-    // Handle Orphanage student rule if student_type changed
-    if (updates.student_type && String(updates.student_type).toLowerCase() === "orphanage") {
-        updates.student_type = "Orphanage";
-        updates.fee_exempt = true;
-        updates.monthly_fee = 0;
-    }
-    else if (updates.fee_exempt !== undefined) {
-        updates.fee_exempt = parseBoolean(updates.fee_exempt);
-    }
-    if (updates.monthly_fee !== undefined && updates.monthly_fee !== null) {
-        updates.monthly_fee = Math.max(0, Number(updates.monthly_fee));
-    }
-    if (updates.status) {
-        const s = String(updates.status).trim().toLowerCase();
-        updates.status = s === "left" ? "Left" : "Active";
-        if (updates.status === "Left" && !updates.left_date) {
-            updates.left_date = new Date();
-        }
-        else if (updates.status === "Active") {
-            updates.left_date = null;
-        }
-    }
-    if (updates.admission_date) {
-        updates.admission_date = parseDate(updates.admission_date);
-    }
-    const updated = await Student.findOneAndUpdate(filter, { $set: updates }, { new: true, runValidators: true });
-    if (!updated) {
+export const updateStudentById = async (idOrGr, rawUpdates) => {
+    const trimmed = String(idOrGr || "").trim();
+    const normalizedGr = normalizeGrNumber(trimmed);
+    const student = /^[0-9a-fA-F]{24}$/.test(trimmed)
+        ? await Student.findById(trimmed)
+        : await Student.findOne({ gr_number: { $in: [trimmed, normalizedGr] } });
+    if (!student) {
         return {
             success: false,
-            message: `Student with identifier "${idOrGr}" not found.`,
+            statusCode: 404,
+            message: `Student with identifier "${trimmed}" not found.`,
             data: null,
         };
     }
+    const updates = rawUpdates || {};
+    const applied = {};
+    if (typeof updates.student_name === "string" && updates.student_name.trim()) {
+        student.student_name = updates.student_name.trim();
+        applied.student_name = student.student_name;
+    }
+    if (typeof updates.father_name === "string" && updates.father_name.trim()) {
+        student.father_name = updates.father_name.trim();
+        applied.father_name = student.father_name;
+    }
+    if (typeof updates.class_name === "string" && updates.class_name.trim()) {
+        student.class_name = updates.class_name.trim();
+        applied.class_name = student.class_name;
+    }
+    if (typeof updates.section === "string") {
+        student.section = updates.section.trim();
+        applied.section = student.section;
+    }
+    const rawType = updates.student_type !== undefined
+        ? String(updates.student_type).trim().toLowerCase()
+        : String(student.student_type || "Regular").trim().toLowerCase();
+    const isOrphanage = rawType === "orphanage" ||
+        rawType === "orphan" ||
+        rawType === "ashiana" ||
+        rawType === "dar-ul-kafala";
+    student.student_type = isOrphanage ? "Orphanage" : "Regular";
+    student.fee_exempt = isOrphanage;
+    applied.student_type = student.student_type;
+    applied.fee_exempt = student.fee_exempt;
+    if (isOrphanage) {
+        student.monthly_fee = 0;
+        applied.monthly_fee = 0;
+    }
+    else if (updates.monthly_fee !== undefined &&
+        updates.monthly_fee !== null &&
+        updates.monthly_fee !== "") {
+        const parsedFee = parseNumber(updates.monthly_fee, NaN);
+        if (!Number.isFinite(parsedFee) || parsedFee < 0) {
+            return {
+                success: false,
+                statusCode: 400,
+                message: "monthly_fee must be a valid non-negative number.",
+                data: null,
+            };
+        }
+        student.monthly_fee = parsedFee;
+        applied.monthly_fee = parsedFee;
+    }
+    if (updates.status !== undefined) {
+        const s = String(updates.status).trim().toLowerCase();
+        student.status = s === "left" ? "Left" : "Active";
+        student.left_date =
+            student.status === "Left"
+                ? parseDate(updates.left_date) || student.left_date || new Date()
+                : null;
+        applied.status = student.status;
+    }
+    if (updates.admission_date !== undefined) {
+        student.admission_date = parseDate(updates.admission_date);
+        applied.admission_date = student.admission_date;
+    }
+    const updated = await student.save();
     try {
         await recordAuditEvent({
             action: "STUDENT_UPDATED",
@@ -462,11 +519,11 @@ export const updateStudentById = async (idOrGr, updates) => {
             student_gr: updated.gr_number,
             student_name: updated.student_name,
             class_name: updated.class_name,
-            operator_name: "Miss Hina",
-            operator_id: "USR-102",
+            operator_name: "Portal Administrator",
+            operator_id: "SYSTEM-PORTAL",
             description: `Student ${updated.student_name} (GR #${updated.gr_number}) profile updated.`,
             severity: "Info",
-            details: updates,
+            details: applied,
         });
     }
     catch (err) {

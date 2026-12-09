@@ -380,7 +380,7 @@ export const Navbar = () => {
                     }`}
                   >
                     <span>Upload / Add Students</span>
-                    <span className="text-[10px] opacity-70">3-in-1</span>
+                    <span className="text-[10px] opacity-70">Import</span>
                   </Link>
                 </div>
               )}
@@ -433,7 +433,7 @@ export const Navbar = () => {
                     }`}
                   >
                     <span>Upload Fee Structure</span>
-                    <span className="text-[10px] opacity-70">3-in-1</span>
+                    <span className="text-[10px] opacity-70">Import</span>
                   </Link>
                 </div>
               )}

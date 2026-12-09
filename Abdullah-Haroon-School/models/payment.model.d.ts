@@ -2,6 +2,7 @@ import { type Document, type Model } from "mongoose";
 export interface IFeePayment extends Document {
     receipt_no: string;
     voucher_no: string;
+    billing_month?: string;
     gr_number: string;
     student_name: string;
     class_name: string;
@@ -11,6 +12,9 @@ export interface IFeePayment extends Document {
     recorded_by_name: string;
     recorded_by_user_id: string;
     payment_method?: string;
+    status?: "Completed" | "Reversed";
+    reversed_at?: Date | null;
+    reversal_reason?: string;
     notes?: string;
     createdAt: Date;
     updatedAt: Date;

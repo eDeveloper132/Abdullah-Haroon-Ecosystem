@@ -150,7 +150,7 @@ export const EditStudentModal: React.FC<EditStudentModalProps> = ({
                 className="w-full text-xs px-3 py-2 border border-slate-300 rounded-lg text-slate-800"
               >
                 <option value="Regular">Regular Student</option>
-                <option value="Orphanage">Orphanage (Ashiana - 100% Free)</option>
+                <option value="Orphanage">Orphanage (100% Fee Exempt)</option>
               </select>
             </div>
 

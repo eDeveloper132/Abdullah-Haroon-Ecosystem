@@ -42,8 +42,8 @@ export const config = {
      * Match all request paths except for:
      * - api/auth (authentication endpoints)
      * - api/proxy (handles its own session auth and returns JSON 401)
-     * - _next/static, _next/image, static files
+     * - _next/static, _next/image, PWA manifest/service worker, and static files
      */
-    "/((?!api/auth|api/proxy|_next/static|_next/image|favicon.ico|sitemap.xml|robots.txt|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
+    "/((?!api/auth|api/proxy|_next/static|_next/image|favicon.ico|manifest.json|sw.js|sitemap.xml|robots.txt|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
   ],
 };

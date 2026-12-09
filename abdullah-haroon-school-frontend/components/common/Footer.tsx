@@ -46,10 +46,10 @@ export const Footer = () => {
             <div className="flex flex-wrap items-center gap-2 pt-1">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-semibold">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                MongoDB Atlas Connected
+                System Online
               </span>
               <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-[10px] font-medium border border-slate-200">
-                Zero Sample Data Enforced
+                Official School Records
               </span>
             </div>
           </div>
@@ -223,9 +223,9 @@ export const Footer = () => {
             © {currentYear} Lady Nusrat Haroon School Ecosystem. All rights reserved.
           </div>
           <div className="flex items-center gap-4">
-            <span>Orphanage (Dar-ul-Kafala) 100% Fee Exemption</span>
+            <span>Orphanage 100% Fee Exemption</span>
             <span>•</span>
-            <span>Tamper-proof Sequential VCH / REC Audit</span>
+            <span>Sequential Voucher & Receipt Records</span>
           </div>
         </div>
       </div>

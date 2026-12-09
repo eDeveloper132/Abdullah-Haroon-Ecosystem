@@ -163,6 +163,11 @@ const FeeVoucherSchema = new Schema({
         type: String,
         default: "",
     },
+    is_reversed: {
+        type: Boolean,
+        default: false,
+        index: true,
+    },
     audit_logs: [AuditLogSchema],
 }, {
     timestamps: true,

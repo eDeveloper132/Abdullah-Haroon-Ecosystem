@@ -102,7 +102,7 @@ export const FeeDatabaseView: React.FC<FeeDatabaseViewProps> = ({
       {/* Header & Controls */}
       <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold text-slate-900">Configured Fee Structures (MongoDB)</h2>
+          <h2 className="text-xl font-bold text-slate-900">Configured Class Fee Structures</h2>
           <p className="text-xs text-slate-600 mt-1">
             Official class fee rates, due dates, penalty thresholds, and export controls.
           </p>
@@ -248,7 +248,7 @@ export const FeeDatabaseView: React.FC<FeeDatabaseViewProps> = ({
               ) : feeList.length === 0 ? (
                 <tr>
                   <td colSpan={9} className="py-12 text-center text-slate-400">
-                    No fee structures found in database.
+                    No class fee structures configured yet.
                   </td>
                 </tr>
               ) : (

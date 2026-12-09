@@ -124,14 +124,14 @@ export const saveStudentOrSkip = async (
   if (existing) {
     const isSameGr = existing.gr_number === studentData.gr_number;
     const reason = isSameGr
-      ? `GR #${studentData.gr_number} (${existing.student_name}) pehle se database mein mojood hai`
-      : `Student "${studentData.student_name}" s/o "${studentData.father_name}" in class "${studentData.class_name}" (GR #${existing.gr_number}) pehle se mojood hai`;
+      ? `GR #${studentData.gr_number} (${existing.student_name}) already exists`
+      : `Student "${studentData.student_name}" s/o "${studentData.father_name}" in class "${studentData.class_name}" (GR #${existing.gr_number}) already exists`;
 
     return {
       action: "skipped",
       isDuplicate: true,
       skipped: true,
-      message: `Duplicate record: ${reason}. Is record ko chhorr kar agla pick kar liya gaya.`,
+      message: `Duplicate record skipped: ${reason}.`,
       data: existing,
     };
   }
@@ -161,7 +161,7 @@ export const saveStudentOrSkip = async (
       action: "created",
       isDuplicate: false,
       skipped: false,
-      message: `Student GR #${studentData.gr_number} (${studentData.student_name}) successfully save ho gaya.`,
+      message: `Student GR #${studentData.gr_number} (${studentData.student_name}) saved successfully.`,
       data: saved,
     };
   } catch (err: any) {
@@ -170,7 +170,7 @@ export const saveStudentOrSkip = async (
         action: "skipped",
         isDuplicate: true,
         skipped: true,
-        message: `Duplicate GR #${studentData.gr_number} pehle se database mein mojood hai. Skip kar diya gaya.`,
+        message: `Duplicate record skipped: GR #${studentData.gr_number} already exists.`,
         data: null,
       };
     }
