@@ -2,6 +2,7 @@
 
 import React from "react";
 import type { StudentAttendanceDailySummary } from "../../types/attendance";
+import { SCHOOL_CLASSES } from "../../utils/classes";
 
 interface StudentAttendanceStatsCardsProps {
   date: string;
@@ -15,21 +16,7 @@ interface StudentAttendanceStatsCardsProps {
   isSaving: boolean;
 }
 
-const CLASS_OPTIONS = [
-  "All",
-  "Nursery",
-  "Prep",
-  "Class 1",
-  "Class 2",
-  "Class 3",
-  "Class 4",
-  "Class 5",
-  "Class 6",
-  "Class 7",
-  "Class 8",
-  "Class 9",
-  "Class 10",
-];
+const CLASS_OPTIONS = ["All", ...SCHOOL_CLASSES];
 
 export const StudentAttendanceStatsCards: React.FC<StudentAttendanceStatsCardsProps> = ({
   date,

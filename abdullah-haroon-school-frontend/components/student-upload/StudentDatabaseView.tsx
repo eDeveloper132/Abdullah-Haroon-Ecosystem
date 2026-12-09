@@ -6,6 +6,7 @@ import type { StudentRecord, StudentStatsData } from "../../types/student";
 import { ResponsiveTableContainer } from "../common/ResponsiveTableContainer";
 import { PaginationControls } from "../common/PaginationControls";
 import { MobileTableDrawer } from "../common/MobileTableDrawer";
+import { SCHOOL_CLASSES } from "../../utils/classes";
 
 interface StudentDatabaseViewProps {
   students: StudentRecord[];
@@ -14,11 +15,15 @@ interface StudentDatabaseViewProps {
   totalPages: number;
   loading: boolean;
   search: string;
+  selectedClass: string;
+  selectedCategory: string;
   stats: StudentStatsData | null;
   deletingId?: string | null;
   activeTab: "active" | "left";
   onTabChange: (tab: "active" | "left") => void;
   onSearchChange: (q: string) => void;
+  onClassChange: (cls: string) => void;
+  onCategoryChange: (cat: string) => void;
   onPageChange: (newPage: number) => void;
   onRefresh: () => void;
   onDeleteStudent: (id: string, name: string, gr: string) => void;
@@ -35,11 +40,15 @@ export const StudentDatabaseView: React.FC<StudentDatabaseViewProps> = ({
   totalPages,
   loading,
   search,
+  selectedClass,
+  selectedCategory,
   stats,
   deletingId,
   activeTab,
   onTabChange,
   onSearchChange,
+  onClassChange,
+  onCategoryChange,
   onPageChange,
   onRefresh,
   onDeleteStudent,
@@ -49,8 +58,6 @@ export const StudentDatabaseView: React.FC<StudentDatabaseViewProps> = ({
   onViewLedger,
 }) => {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [selectedClass, setSelectedClass] = useState<string>("all");
-  const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [drawerStudent, setDrawerStudent] = useState<StudentRecord | null>(null);
 
   const filteredStudents = students.filter((s) => {
@@ -265,38 +272,21 @@ export const StudentDatabaseView: React.FC<StudentDatabaseViewProps> = ({
               {/* Class Filter (Rule 2: No Sections) */}
               <select
                 value={selectedClass}
-                onChange={(e) => setSelectedClass(e.target.value)}
+                onChange={(e) => onClassChange(e.target.value)}
                 className="text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-medium text-slate-800"
               >
                 <option value="all">All Classes</option>
-                <option value="Nursery">Nursery</option>
-                <option value="Prep">Prep</option>
-                <option value="Grade 1">Grade 1</option>
-                <option value="Grade 2">Grade 2</option>
-                <option value="Grade 3">Grade 3</option>
-                <option value="Grade 4">Grade 4</option>
-                <option value="Grade 5">Grade 5</option>
-                <option value="Grade 6">Grade 6</option>
-                <option value="Grade 7">Grade 7</option>
-                <option value="Grade 8">Grade 8</option>
-                <option value="Grade 9">Grade 9</option>
-                <option value="Grade 10">Grade 10</option>
-                <option value="Class 1">Class 1</option>
-                <option value="Class 2">Class 2</option>
-                <option value="Class 3">Class 3</option>
-                <option value="Class 4">Class 4</option>
-                <option value="Class 5">Class 5</option>
-                <option value="Class 6">Class 6</option>
-                <option value="Class 7">Class 7</option>
-                <option value="Class 8">Class 8</option>
-                <option value="Class 9">Class 9</option>
-                <option value="Class 10">Class 10</option>
+                {SCHOOL_CLASSES.map((cls) => (
+                  <option key={cls} value={cls}>
+                    {cls}
+                  </option>
+                ))}
               </select>
 
               {/* Category Filter */}
               <select
                 value={selectedCategory}
-                onChange={(e) => setSelectedCategory(e.target.value)}
+                onChange={(e) => onCategoryChange(e.target.value)}
                 className="text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-medium text-slate-800"
               >
                 <option value="all">All Categories</option>

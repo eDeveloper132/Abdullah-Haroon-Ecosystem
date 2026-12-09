@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import type { StudentMonthlyAttendanceSummary } from "../../types/attendance";
 import { getStudentMonthlyAttendanceApi } from "../../services/api/attendanceApi";
 import { exportToCsv } from "../../utils/csvExport";
+import { SCHOOL_CLASSES } from "../../utils/classes";
 
 interface StudentMonthlyAttendanceModalProps {
   isOpen: boolean;
@@ -12,21 +13,7 @@ interface StudentMonthlyAttendanceModalProps {
   defaultClass?: string;
 }
 
-const CLASS_OPTIONS = [
-  "All",
-  "Nursery",
-  "Prep",
-  "Class 1",
-  "Class 2",
-  "Class 3",
-  "Class 4",
-  "Class 5",
-  "Class 6",
-  "Class 7",
-  "Class 8",
-  "Class 9",
-  "Class 10",
-];
+const CLASS_OPTIONS = ["All", ...SCHOOL_CLASSES];
 
 export const StudentMonthlyAttendanceModal: React.FC<StudentMonthlyAttendanceModalProps> = ({
   isOpen,

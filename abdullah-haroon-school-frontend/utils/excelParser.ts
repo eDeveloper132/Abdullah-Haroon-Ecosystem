@@ -258,6 +258,16 @@ export const downloadStudentTemplate = () => {
 export const downloadFeeTemplate = () => {
   const sampleData = [
     {
+      class_name: "Montessori",
+      monthly_tuition_fee: 1500,
+      admission_fee: 5000,
+      due_day_of_month: 10,
+      student_type: "Regular",
+      fee_exempt: "no",
+      status: "Active",
+      admission_date: "2024-01-01",
+    },
+    {
       class_name: "Nursery",
       monthly_tuition_fee: 1500,
       admission_fee: 5000,
@@ -268,8 +278,18 @@ export const downloadFeeTemplate = () => {
       admission_date: "2024-01-01",
     },
     {
-      class_name: "Prep",
+      class_name: "KG-1",
       monthly_tuition_fee: 1600,
+      admission_fee: 5000,
+      due_day_of_month: 10,
+      student_type: "Regular",
+      fee_exempt: "no",
+      status: "Active",
+      admission_date: "2024-01-01",
+    },
+    {
+      class_name: "KG-2",
+      monthly_tuition_fee: 1700,
       admission_fee: 5000,
       due_day_of_month: 10,
       student_type: "Regular",

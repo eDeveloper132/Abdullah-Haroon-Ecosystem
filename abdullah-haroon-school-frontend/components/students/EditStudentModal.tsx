@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import type { StudentPayload } from "../../types/student";
 import { updateStudentApi } from "../../services/api/studentApi";
+import { SCHOOL_CLASSES } from "../../utils/classes";
 
 interface EditStudentModalProps {
   isOpen: boolean;
@@ -123,13 +124,22 @@ export const EditStudentModal: React.FC<EditStudentModalProps> = ({
 
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1">Class / Grade *</label>
-              <input
-                type="text"
+              <select
                 required
                 value={formData.class_name || ""}
                 onChange={(e) => setFormData({ ...formData, class_name: e.target.value })}
-                className="w-full text-xs px-3 py-2 border border-slate-300 rounded-lg text-slate-800"
-              />
+                className="w-full text-xs px-3 py-2 border border-slate-300 rounded-lg text-slate-800 bg-white"
+              >
+                {formData.class_name &&
+                  !(SCHOOL_CLASSES as readonly string[]).includes(formData.class_name) && (
+                    <option value={formData.class_name}>{formData.class_name} (Current)</option>
+                  )}
+                {SCHOOL_CLASSES.map((cls) => (
+                  <option key={cls} value={cls}>
+                    {cls}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div>

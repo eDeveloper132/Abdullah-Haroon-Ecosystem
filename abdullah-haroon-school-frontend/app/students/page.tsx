@@ -21,6 +21,8 @@ export default function StudentsRecordsPage() {
   const [page, setPage] = useState<number>(1);
   const [pageSize, setPageSize] = useState<number>(10);
   const [search, setSearch] = useState<string>("");
+  const [selectedClass, setSelectedClass] = useState<string>("all");
+  const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [loading, setLoading] = useState<boolean>(true);
   const [stats, setStats] = useState<StudentStatsData | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -45,9 +47,9 @@ export default function StudentsRecordsPage() {
   }, []);
 
   useEffect(() => {
-    fetchStudents(1, search, activeTab, pageSize);
+    fetchStudents(1, search, activeTab, pageSize, selectedClass, selectedCategory);
     fetchStats();
-  }, [activeTab, pageSize]);
+  }, [activeTab, pageSize, selectedClass, selectedCategory]);
 
   const fetchStats = async () => {
     const res = await getStudentStatsApi();
@@ -60,10 +62,19 @@ export default function StudentsRecordsPage() {
     targetPage: number = 1,
     q: string = search,
     tab: "active" | "left" = activeTab,
-    limit: number = pageSize
+    limit: number = pageSize,
+    className: string = selectedClass,
+    category: string = selectedCategory
   ) => {
     setLoading(true);
-    const res = await getStudentsApi({ page: targetPage, limit, q, status: tab });
+    const res = await getStudentsApi({
+      page: targetPage,
+      limit,
+      q,
+      status: tab,
+      class_name: className !== "all" ? className : undefined,
+      student_type: category !== "all" ? category : undefined,
+    });
     if (res.success) {
       setStudents(res.data);
       setTotal(res.total ?? 0);
@@ -154,6 +165,8 @@ export default function StudentsRecordsPage() {
         totalPages={Math.ceil(total / pageSize) || 1}
         loading={loading}
         search={search}
+        selectedClass={selectedClass}
+        selectedCategory={selectedCategory}
         stats={stats}
         deletingId={deletingId}
         activeTab={activeTab}
@@ -164,6 +177,14 @@ export default function StudentsRecordsPage() {
         onSearchChange={(q) => {
           setSearch(q);
           fetchStudents(1, q, activeTab);
+        }}
+        onClassChange={(cls) => {
+          setSelectedClass(cls);
+          setPage(1);
+        }}
+        onCategoryChange={(cat) => {
+          setSelectedCategory(cat);
+          setPage(1);
         }}
         onPageChange={(p) => fetchStudents(p, search, activeTab)}
         onRefresh={() => {

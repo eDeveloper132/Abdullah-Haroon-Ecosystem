@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import type { FeePayload } from "../../types/fee";
 import { uploadFeeApi } from "../../services/api/feeApi";
+import { SCHOOL_CLASSES } from "../../utils/classes";
 
 interface ManualFeeFormProps {
   onSuccess?: () => void;
@@ -114,12 +115,18 @@ export const ManualFeeForm: React.FC<ManualFeeFormProps> = ({ onSuccess }) => {
             <input
               type="text"
               name="class_name"
-              placeholder="e.g. Class 1, Prep, Nursery"
+              list="school-classes-list"
+              placeholder="e.g. Montessori, Nursery, KG-1, KG-2, Class 1"
               value={formData.class_name}
               onChange={handleChange}
               className="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 font-medium text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
               required
             />
+            <datalist id="school-classes-list">
+              {SCHOOL_CLASSES.map((cls) => (
+                <option key={cls} value={cls} />
+              ))}
+            </datalist>
           </div>
 
           <div>
