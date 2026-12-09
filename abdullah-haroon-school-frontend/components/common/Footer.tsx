@@ -12,7 +12,7 @@ export const Footer = () => {
     return (
       <footer className="border-t border-slate-200/70 bg-white/60 text-slate-400 text-xs py-4 text-center print:hidden mt-auto">
         <p className="text-[11px]">
-          © {currentYear} Haji Abdullah Haroon School Ecosystem. Restricted Access.
+          © {currentYear} Lady Nusrat Haroon School Ecosystem. Restricted Access.
         </p>
       </footer>
     );
@@ -25,12 +25,12 @@ export const Footer = () => {
           {/* Brand & School Identity */}
           <div className="lg:col-span-2 space-y-3">
             <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-600 via-teal-700 to-indigo-800 flex items-center justify-center text-white font-black text-sm shadow-md shadow-emerald-600/20">
-                AH
+              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-600 via-teal-700 to-indigo-800 flex items-center justify-center text-white font-black text-xs tracking-tight shadow-md shadow-emerald-600/20">
+                LNH
               </div>
               <div>
                 <h3 className="font-bold text-slate-900 text-sm leading-tight">
-                  Haji Abdullah Haroon School
+                  Lady Nusrat Haroon School
                 </h3>
                 <p className="text-[11px] text-slate-500 font-medium">
                   Educational Trust & School Ecosystem
@@ -220,7 +220,7 @@ export const Footer = () => {
         {/* Bottom Bar: Copyright & Compliance */}
         <div className="mt-8 pt-6 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3 text-[10px] text-slate-400">
           <div>
-            © {currentYear} Haji Abdullah Haroon School Ecosystem. All rights reserved.
+            © {currentYear} Lady Nusrat Haroon School Ecosystem. All rights reserved.
           </div>
           <div className="flex items-center gap-4">
             <span>Orphanage (Dar-ul-Kafala) 100% Fee Exemption</span>

@@ -222,7 +222,7 @@ export default function TeachersPortalPage() {
     ]);
 
     exportToCsv(
-      `Abdullah_Haroon_School_Teachers_${getKarachiDateString()}.csv`,
+      `Lady_Nusrat_Haroon_School_Teachers_${getKarachiDateString()}.csv`,
       headers,
       rows
     );

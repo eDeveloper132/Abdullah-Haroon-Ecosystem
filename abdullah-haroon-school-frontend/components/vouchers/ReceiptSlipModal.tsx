@@ -75,7 +75,7 @@ export const ReceiptSlipModal: React.FC<ReceiptSlipModalProps> = ({
           {/* Header Section */}
           <div className="text-center border-b pb-3 border-slate-200">
             <h2 className="text-base font-black uppercase tracking-wider text-slate-900">
-              Haji Abdullah Haroon School
+              Lady Nusrat Haroon School
             </h2>
             <p className="text-[10px] text-slate-500 font-medium">
               Student Master & Fee Management Engine • Official Fee Receipt

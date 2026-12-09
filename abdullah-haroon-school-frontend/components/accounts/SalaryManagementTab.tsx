@@ -204,7 +204,7 @@ export const SalaryManagementTab: React.FC<SalaryManagementTabProps> = ({
         </head>
         <body>
           <div class="header">
-            <div class="school-name">Haji Abdullah Haroon School Ecosystem</div>
+            <div class="school-name">Lady Nusrat Haroon School Ecosystem</div>
             <div class="sub-title">Official Faculty Salary Disbursal Voucher • Educational Trust</div>
             <div class="slip-title">FACULTY PAYSLIP — ${safeSlipNo} (Month: ${safeMonth})</div>
           </div>

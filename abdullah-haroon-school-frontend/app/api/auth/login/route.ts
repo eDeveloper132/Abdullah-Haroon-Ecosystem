@@ -80,7 +80,7 @@ export async function POST(request: Request) {
 
     const response = NextResponse.json({
       success: true,
-      message: "Access granted. Welcome to Abdullah Haroon School Ecosystem.",
+      message: "Access granted. Welcome to Lady Nusrat Haroon School Ecosystem.",
     });
 
     response.cookies.set(AUTH_COOKIE_NAME, token, {

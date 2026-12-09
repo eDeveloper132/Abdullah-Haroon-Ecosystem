@@ -4,7 +4,7 @@ import { Navbar } from "../components/common/Navbar";
 import { Footer } from "../components/common/Footer";
 
 export const metadata: Metadata = {
-  title: "Abdullah Haroon School - Management & Billing Ecosystem",
+  title: "Lady Nusrat Haroon School - Management & Billing Ecosystem",
   description: "Official School Student Data, Fee Structures, and Monthly Billing Ecosystem",
 };
 

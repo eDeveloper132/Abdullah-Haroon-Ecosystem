@@ -131,7 +131,7 @@ export const TeacherModal: React.FC<TeacherModalProps> = ({
                 {isEditing ? `Edit Teacher: ${teacher?.name}` : "Register New Teacher"}
               </h3>
               <p className="text-[11px] text-slate-400">
-                Official faculty registry • Haji Abdullah Haroon School Ecosystem
+                Official faculty registry • Lady Nusrat Haroon School Ecosystem
               </p>
             </div>
           </div>

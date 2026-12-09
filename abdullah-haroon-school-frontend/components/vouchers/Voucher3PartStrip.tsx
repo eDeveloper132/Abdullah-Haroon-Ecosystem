@@ -37,11 +37,11 @@ const VoucherSingleCopy: React.FC<{
       <div>
         <div className="text-center pb-2 border-b border-slate-200 print:border-black">
           <div className="flex items-center justify-center gap-1.5 mb-1">
-            <div className="w-5 h-5 rounded-md bg-emerald-700 text-white font-bold flex items-center justify-center text-[9px] print:bg-black">
-              AH
+            <div className="px-1 h-5 rounded-md bg-emerald-700 text-white font-bold flex items-center justify-center text-[8px] tracking-tight print:bg-black">
+              LNH
             </div>
             <h3 className="font-extrabold tracking-tight text-xs print:text-[11px] uppercase">
-              Abdullah Haroon School
+              Lady Nusrat Haroon School
             </h3>
           </div>
           <div className="inline-block px-2 py-0.5 rounded bg-slate-100 font-bold text-[9px] tracking-wider text-slate-700 print:bg-slate-200 print:text-black">

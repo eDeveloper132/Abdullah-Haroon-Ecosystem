@@ -229,7 +229,7 @@ export default function AuditPortalPage() {
     ]);
 
     exportToCsv(
-      `Abdullah_Haroon_School_Audit_Log_${getKarachiDateString()}.csv`,
+      `Lady_Nusrat_Haroon_School_Audit_Log_${getKarachiDateString()}.csv`,
       headers,
       rows
     );
@@ -247,7 +247,7 @@ export default function AuditPortalPage() {
         <div className="flex justify-between items-start">
           <div>
             <h1 className="text-xl font-black text-slate-900 uppercase">
-              Haji Abdullah Haroon School Ecosystem
+              Lady Nusrat Haroon School Ecosystem
             </h1>
             <p className="text-xs text-slate-600 mt-0.5">
               Official Immutable Audit Trail & Financial Activity Ledger

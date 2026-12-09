@@ -1,6 +1,6 @@
 /**
  * Audit Trail & System Activity TypeScript interfaces
- * Strictly follows Abdullah Haroon School Ecosystem specifications
+ * Strictly follows Lady Nusrat Haroon School Ecosystem specifications
  */
 
 export type AuditActionCategory =

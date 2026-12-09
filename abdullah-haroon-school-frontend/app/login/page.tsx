@@ -72,11 +72,11 @@ function LoginForm() {
         <div className="relative bg-white/95 backdrop-blur-xl border border-slate-200/90 rounded-3xl shadow-2xl p-6 sm:p-8">
           {/* School Brand & Crest */}
           <div className="text-center mb-6">
-            <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-br from-emerald-600 via-teal-700 to-indigo-800 text-white font-black text-xl shadow-lg shadow-emerald-600/30 mb-3 ring-4 ring-emerald-50">
-              AH
+            <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-br from-emerald-600 via-teal-700 to-indigo-800 text-white font-black text-lg tracking-tight shadow-lg shadow-emerald-600/30 mb-3 ring-4 ring-emerald-50">
+              LNH
             </div>
             <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight leading-snug">
-              Haji Abdullah Haroon School
+              Lady Nusrat Haroon School
             </h1>
             <p className="text-xs text-slate-500 font-medium mt-1">
               Management & Financial Billing Ecosystem

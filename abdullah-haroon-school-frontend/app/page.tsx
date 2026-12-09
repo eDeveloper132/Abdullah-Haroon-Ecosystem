@@ -61,7 +61,7 @@ export default function DashboardHome() {
               Live School Management Ecosystem • 2026 Academic Session
             </div>
             <h1 className="text-2xl sm:text-4xl font-black tracking-tight text-white">
-              Abdullah Haroon School
+              Lady Nusrat Haroon School
             </h1>
             <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
               Unified administrative management system for student admissions, class billing, faculty roster, dual roll call attendance, and payroll & accounts.
@@ -388,7 +388,7 @@ export default function DashboardHome() {
               Live Ledger Status & Sequential Security
             </span>
             <h3 className="text-base sm:text-lg font-black text-white">
-              Official Abdullah Haroon Financial & Cryptographic Health
+              Official Lady Nusrat Haroon Financial & Cryptographic Health
             </h3>
             <p className="text-xs text-slate-400">
               Zero-discount enforcement • Tamper-proof sequential numbers • Strict Dar-ul-Kafala exemption

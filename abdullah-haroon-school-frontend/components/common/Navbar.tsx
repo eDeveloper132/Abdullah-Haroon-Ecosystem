@@ -31,12 +31,12 @@ export const Navbar = () => {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="h-16 flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-600 via-teal-700 to-indigo-800 flex items-center justify-center text-white font-black text-sm shadow-md shadow-emerald-500/20">
-                AH
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-600 via-teal-700 to-indigo-800 flex items-center justify-center text-white font-black text-xs tracking-tight shadow-md shadow-emerald-500/20">
+                LNH
               </div>
               <div>
                 <h1 className="text-sm sm:text-base font-black tracking-tight text-slate-900 leading-tight">
-                  Abdullah Haroon School
+                  Lady Nusrat Haroon School
                 </h1>
                 <p className="text-[10px] text-slate-500 font-medium tracking-wide">
                   Fee & Student Ecosystem
@@ -73,12 +73,12 @@ export const Navbar = () => {
             href="/"
             className="flex items-center gap-3 hover:opacity-95 transition-opacity py-1 group"
           >
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-600 via-teal-700 to-indigo-800 flex items-center justify-center text-white font-black text-sm shadow-md shadow-emerald-500/20 group-hover:scale-105 transition-transform duration-200">
-              AH
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-600 via-teal-700 to-indigo-800 flex items-center justify-center text-white font-black text-xs tracking-tight shadow-md shadow-emerald-500/20 group-hover:scale-105 transition-transform duration-200">
+              LNH
             </div>
             <div>
               <h1 className="text-sm sm:text-base font-black tracking-tight text-slate-900 leading-tight">
-                Abdullah Haroon School
+                Lady Nusrat Haroon School
               </h1>
               <p className="text-[10px] text-slate-500 font-medium tracking-wide">
                 Fee & Student Ecosystem

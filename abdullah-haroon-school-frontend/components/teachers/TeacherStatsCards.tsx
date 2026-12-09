@@ -30,7 +30,7 @@ export const TeacherStatsCards: React.FC<TeacherStatsCardsProps> = ({
                 Faculty & Staff Administration
               </span>
               <span className="px-2.5 py-0.5 rounded-full bg-teal-500/20 text-teal-300 border border-teal-500/30 text-[10px] font-semibold tracking-wide">
-                Haji Abdullah Haroon Trust
+                Lady Nusrat Haroon School
               </span>
             </div>
             <h2 className="text-lg sm:text-2xl font-black tracking-tight text-white">

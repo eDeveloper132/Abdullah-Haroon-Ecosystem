@@ -26,7 +26,7 @@ export const FinancialLedgerTab: React.FC<FinancialLedgerTabProps> = ({
     if (!overview) return;
 
     const rows = [
-      ["Haji Abdullah Haroon School Ecosystem - Financial Statement", ""],
+      ["Lady Nusrat Haroon School Ecosystem - Financial Statement", ""],
       ["Generated Date", getKarachiDateString()],
       ["", ""],
       ["SECTION 1: REVENUE & INFLOWS", ""],
@@ -56,7 +56,7 @@ export const FinancialLedgerTab: React.FC<FinancialLedgerTabProps> = ({
       {/* Printable Header */}
       <div className="hidden print:block p-6 mb-6 border-b-2 border-slate-900">
         <h1 className="text-xl font-black text-slate-900 uppercase">
-          Haji Abdullah Haroon School Ecosystem
+          Lady Nusrat Haroon School Ecosystem
         </h1>
         <p className="text-xs text-slate-600">
           Official School Financial Accounts & Cash Flow Statement
