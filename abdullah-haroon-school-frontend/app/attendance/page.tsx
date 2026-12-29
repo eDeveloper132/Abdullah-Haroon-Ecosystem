@@ -22,12 +22,21 @@ import { StudentAttendanceStatsCards } from "../../components/attendance/Student
 import { StudentAttendanceSheet } from "../../components/attendance/StudentAttendanceSheet";
 import { StudentMonthlyAttendanceModal } from "../../components/attendance/StudentMonthlyAttendanceModal";
 import { AttendanceExcelUploadModal } from "../../components/attendance/AttendanceExcelUploadModal";
+import { useAuth } from "../../components/common/AuthProvider";
 
 export default function AttendancePortalPage() {
+  const { user } = useAuth();
+  const isTeacherRole = user?.role === "teacher";
   const getTodayDate = () => new Date().toISOString().split("T")[0]!;
 
-  // Active Tab
+  // Active Tab (Teachers are scoped strictly to Student Attendance)
   const [activeTab, setActiveTab] = useState<"teachers" | "students">("teachers");
+
+  useEffect(() => {
+    if (isTeacherRole && activeTab !== "students") {
+      setActiveTab("students");
+    }
+  }, [isTeacherRole, activeTab]);
 
   // Global responsive limit (Max 10 on PC, 5 on Mobile)
   const [limit, setLimit] = useState<number>(10);
@@ -85,11 +94,11 @@ export default function AttendancePortalPage() {
   }, []);
 
   useEffect(() => {
-    if (activeTab === "teachers") {
+    if (activeTab === "teachers" && !isTeacherRole && user) {
       loadTeacherAttendance(teacherDate);
       setTeacherPage(1);
     }
-  }, [activeTab, teacherDate, loadTeacherAttendance]);
+  }, [activeTab, teacherDate, isTeacherRole, user, loadTeacherAttendance]);
 
   const handleUpdateTeacherRowStatus = (teacher_id: string, status: AttendanceStatus) => {
     setTeacherSheet((prev) =>
@@ -300,19 +309,21 @@ export default function AttendancePortalPage() {
         {/* Navigation Tab Bar: Teachers vs Students */}
         <div className="flex items-center justify-between border-b border-slate-200/90 pb-3">
           <div className="flex items-center gap-2">
-            <button
-              onClick={() => setActiveTab("teachers")}
-              className={`px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold transition-all flex items-center gap-2 cursor-pointer ${
-                activeTab === "teachers"
-                  ? "bg-slate-900 text-white shadow-sm"
-                  : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200/80"
-              }`}
-            >
-              <svg className="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-              </svg>
-              <span>Teacher Attendance</span>
-            </button>
+            {!isTeacherRole && (
+              <button
+                onClick={() => setActiveTab("teachers")}
+                className={`px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold transition-all flex items-center gap-2 cursor-pointer ${
+                  activeTab === "teachers"
+                    ? "bg-slate-900 text-white shadow-sm"
+                    : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200/80"
+                }`}
+              >
+                <svg className="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                </svg>
+                <span>Teacher Attendance</span>
+              </button>
+            )}
 
             <button
               onClick={() => setActiveTab("students")}
@@ -344,7 +355,7 @@ export default function AttendancePortalPage() {
         {/* ========================================================= */}
         {/* TAB 1: TEACHER ATTENDANCE */}
         {/* ========================================================= */}
-        {activeTab === "teachers" && (
+        {activeTab === "teachers" && !isTeacherRole && (
           <div className="space-y-6">
             <AttendanceStatsCards
               date={teacherDate}

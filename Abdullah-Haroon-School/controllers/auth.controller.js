@@ -7,12 +7,26 @@ import { recordAuditEvent } from "../services/audit.service.js";
 import { sendVerificationEmail } from "../services/email.service.js";
 // Precomputed dummy bcrypt hash (cost 12) used to keep invalid-email login timing consistent
 const DUMMY_BCRYPT_HASH = "$2b$12$C6UzMDM.H6dfI/f/IKcEeO7H4H2m7s4Y7E1C4eO9G5Y7mO0H6pQ8u";
-// Strict 1-minute (60s) server-authoritative OTP TTL, attempt cap, and resend cooldown
+// Strict 1-minute (60s) server-authoritative OTP TTL, atomic attempt cap, and resend cooldown
 export const OTP_TTL_SECONDS = 60;
 export const OTP_TTL_MS = OTP_TTL_SECONDS * 1000;
 export const OTP_MAX_ATTEMPTS = 3;
 export const RESEND_COOLDOWN_MS = 60 * 1000;
 const normalizeEmail = (value) => typeof value === "string" ? value.trim().toLowerCase() : "";
+/**
+ * Retrieves the server-side HMAC secret for OTP hashing.
+ * Fails closed (throws) when neither OTP_HMAC_SECRET nor BACKEND_API_SECRET is configured.
+ * Zero hardcoded fallback secrets.
+ */
+export function getOtpHmacSecret() {
+    const secret = (process.env.OTP_HMAC_SECRET ||
+        process.env.BACKEND_API_SECRET ||
+        "").trim();
+    if (!secret) {
+        throw new Error("OTP signing secret is not configured on the server (set OTP_HMAC_SECRET or BACKEND_API_SECRET).");
+    }
+    return secret;
+}
 export function generateSixDigitOtp() {
     return String(crypto.randomInt(100000, 1000000));
 }
@@ -20,7 +34,7 @@ export function generateOtpSalt() {
     return crypto.randomBytes(16).toString("hex");
 }
 export function hashOtp(email, otp, salt) {
-    const secretKey = `${(process.env.BACKEND_API_SECRET || "lnh-otp-hmac-key").trim()}:${salt}`;
+    const secretKey = `${getOtpHmacSecret()}:${salt}`;
     return crypto
         .createHmac("sha256", secretKey)
         .update(`${email.trim().toLowerCase()}:${otp.trim()}`)
@@ -40,6 +54,7 @@ const publicUser = (user) => ({
     name: user.name,
     email: user.email,
     role: user.role,
+    gr_number: user.gr_number ?? null,
     active: user.active ?? true,
     email_verified: user.email_verified === true,
     ...(user.email_verified_at !== undefined
@@ -64,6 +79,8 @@ async function requireActiveAdmin(req) {
 export const signupHandler = async (req, res) => {
     let claimedBootstrapLock = false;
     try {
+        // Fail closed before mutating DB if OTP signing secret is missing
+        getOtpHmacSecret();
         const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
         const email = normalizeEmail(req.body?.email);
         const password = typeof req.body?.password === "string" ? req.body.password : "";
@@ -128,8 +145,17 @@ export const signupHandler = async (req, res) => {
             expiresInSeconds: OTP_TTL_SECONDS,
         });
         if (!emailResult.sent) {
-            // Clear cooldown timestamp so user can immediately retry once mail delivery is available
-            await User.updateOne({ _id: user._id }, { $set: { email_otp_last_sent_at: null } }).catch(() => { });
+            // Clear undelivered OTP AND resend cooldown so an undelivered OTP can never be used
+            // and the user can immediately request a new verification link once mail is available.
+            await User.updateOne({ _id: user._id, email_otp_hash: otpHash }, {
+                $set: {
+                    email_otp_hash: null,
+                    email_otp_salt: null,
+                    email_otp_expires_at: null,
+                    email_otp_attempts: 0,
+                    email_otp_last_sent_at: null,
+                },
+            }).catch(() => { });
         }
         recordAuditEvent({
             action: emailResult.sent
@@ -142,7 +168,7 @@ export const signupHandler = async (req, res) => {
             operator_name: user.name,
             description: emailResult.sent
                 ? `Account created for ${user.name} (${user.email}); 6-digit 1-minute verification OTP sent via ${emailResult.provider}.`
-                : `Account created for ${user.name} (${user.email}) with email_verified=false, but verification email failed to send.`,
+                : `Account created for ${user.name} (${user.email}) with email_verified=false; verification email failed and undelivered OTP was cleared.`,
             severity: emailResult.sent ? "Info" : "Warning",
             details: {
                 email: user.email,
@@ -157,7 +183,7 @@ export const signupHandler = async (req, res) => {
             success: true,
             requiresVerification: true,
             emailSent: emailResult.sent,
-            otpExpiresInSeconds: OTP_TTL_SECONDS,
+            otpExpiresInSeconds: emailResult.sent ? OTP_TTL_SECONDS : 0,
             pendingApproval: !isBootstrapAdmin,
             message: emailResult.sent
                 ? "Account created! Enter the 6-digit verification code sent to your email (expires in 1 minute)."
@@ -178,6 +204,13 @@ export const signupHandler = async (req, res) => {
                 message: "An account with this email already exists.",
             });
         }
+        if (typeof error?.message === "string" &&
+            error.message.includes("OTP signing secret is not configured")) {
+            return res.status(503).json({
+                success: false,
+                message: "Verification service is not configured on the server.",
+            });
+        }
         console.error("Signup error:", error);
         return res.status(500).json({
             success: false,
@@ -195,7 +228,7 @@ export const loginHandler = async (req, res) => {
                 message: "Email and password are required.",
             });
         }
-        const user = await User.findOne({ email }).select("+password_hash name email role active email_verified");
+        const user = await User.findOne({ email }).select("+password_hash name email role gr_number active email_verified");
         if (!user) {
             await bcrypt.compare(password, DUMMY_BCRYPT_HASH).catch(() => { });
             recordAuditEvent({
@@ -302,6 +335,8 @@ export const loginHandler = async (req, res) => {
 };
 export const verifyEmailOtpHandler = async (req, res) => {
     try {
+        // Fail closed if OTP HMAC secret is missing
+        getOtpHmacSecret();
         const email = normalizeEmail(req.body?.email);
         const otp = typeof req.body?.otp === "string" ? req.body.otp.trim() : "";
         if (!email || !/^\d{6}$/.test(otp)) {
@@ -311,94 +346,116 @@ export const verifyEmailOtpHandler = async (req, res) => {
                 message: "Provide a valid email address and 6-digit numeric verification code.",
             });
         }
-        const user = await User.findOne({ email }).select("+email_otp_hash +email_otp_salt +email_otp_expires_at +email_otp_attempts name email role active email_verified");
-        if (!user) {
-            return res.status(400).json({
-                success: false,
-                code: "INVALID_OTP",
-                message: "Invalid or expired verification code.",
-            });
-        }
-        if (user.email_verified === true) {
-            return res.status(200).json({
-                success: true,
-                alreadyVerified: true,
-                emailVerified: true,
-                active: user.active,
-                pendingApproval: !user.active,
-                message: "Your email address is already verified. You can sign in.",
-            });
-        }
-        if (!user.email_otp_hash || !user.email_otp_salt || !user.email_otp_expires_at) {
-            return res.status(400).json({
-                success: false,
-                code: "OTP_MISSING",
-                message: "No active verification code found. Click 'Verify Your Account' to receive a new code.",
-            });
-        }
-        // Strict server-authoritative 60-second expiry check
-        if (Date.now() > user.email_otp_expires_at.getTime()) {
-            user.email_otp_hash = null;
-            user.email_otp_salt = null;
-            user.email_otp_expires_at = null;
-            user.email_otp_attempts = 0;
-            await user.save();
-            recordAuditEvent({
-                action: "USER_EMAIL_OTP_EXPIRED",
-                action_category: "Security",
-                entity_type: "User",
-                entity_id: String(user._id),
-                operator_id: String(user._id),
-                operator_name: user.name,
-                description: `Expired 1-minute OTP submitted for ${user.name} (${user.email}).`,
-                severity: "Info",
-                details: { email: user.email },
+        const now = new Date();
+        // Atomic attempt reservation: guarantees concurrent requests cannot race past OTP_MAX_ATTEMPTS
+        const claimed = await User.findOneAndUpdate({
+            email,
+            email_verified: { $ne: true },
+            email_otp_hash: { $ne: null },
+            email_otp_salt: { $ne: null },
+            email_otp_expires_at: { $gt: now },
+            email_otp_attempts: { $lt: OTP_MAX_ATTEMPTS },
+        }, { $inc: { email_otp_attempts: 1 } }, {
+            returnDocument: "after",
+            projection: "+email_otp_hash +email_otp_salt +email_otp_expires_at +email_otp_attempts name email role active email_verified",
+        }).lean();
+        if (!claimed) {
+            // Inspect read-only state to return precise failure reason & atomically clean up stale OTPs
+            const existing = await User.findOne({ email })
+                .select("+email_otp_hash +email_otp_expires_at +email_otp_attempts name email active email_verified")
+                .lean();
+            if (!existing) {
+                return res.status(400).json({
+                    success: false,
+                    code: "INVALID_OTP",
+                    message: "Invalid or expired verification code.",
+                });
+            }
+            if (existing.email_verified === true) {
+                return res.status(200).json({
+                    success: true,
+                    alreadyVerified: true,
+                    emailVerified: true,
+                    active: existing.active,
+                    pendingApproval: !existing.active,
+                    message: "Your email address is already verified. You can sign in.",
+                });
+            }
+            if (!existing.email_otp_hash || !existing.email_otp_expires_at) {
+                return res.status(400).json({
+                    success: false,
+                    code: "OTP_MISSING",
+                    message: "No active verification code found. Click 'Verify Your Account' to receive a new code.",
+                });
+            }
+            if (now.getTime() >= existing.email_otp_expires_at.getTime()) {
+                await User.updateOne({ _id: existing._id, email_otp_hash: existing.email_otp_hash }, {
+                    $set: {
+                        email_otp_hash: null,
+                        email_otp_salt: null,
+                        email_otp_expires_at: null,
+                        email_otp_attempts: 0,
+                    },
+                }).catch(() => { });
+                recordAuditEvent({
+                    action: "USER_EMAIL_OTP_EXPIRED",
+                    action_category: "Security",
+                    entity_type: "User",
+                    entity_id: String(existing._id),
+                    operator_id: String(existing._id),
+                    operator_name: existing.name,
+                    description: `Expired 1-minute OTP submitted for ${existing.name} (${existing.email}).`,
+                    severity: "Info",
+                    details: { email: existing.email },
+                }).catch(() => { });
+                return res.status(410).json({
+                    success: false,
+                    code: "OTP_EXPIRED",
+                    message: "Your 6-digit verification code has expired (1-minute limit). Please request a new verification link.",
+                });
+            }
+            // Attempt limit already reached
+            await User.updateOne({ _id: existing._id, email_otp_hash: existing.email_otp_hash }, {
+                $set: {
+                    email_otp_hash: null,
+                    email_otp_salt: null,
+                    email_otp_expires_at: null,
+                    email_otp_attempts: 0,
+                },
             }).catch(() => { });
-            return res.status(410).json({
-                success: false,
-                code: "OTP_EXPIRED",
-                message: "Your 6-digit verification code has expired (1-minute limit). Please request a new verification link.",
-            });
-        }
-        const currentAttempts = user.email_otp_attempts || 0;
-        if (currentAttempts >= OTP_MAX_ATTEMPTS) {
-            user.email_otp_hash = null;
-            user.email_otp_salt = null;
-            user.email_otp_expires_at = null;
-            user.email_otp_attempts = 0;
-            await user.save();
             return res.status(429).json({
                 success: false,
                 code: "OTP_ATTEMPTS_EXCEEDED",
                 message: "Too many incorrect attempts. This code has been invalidated; please request a new verification link.",
             });
         }
-        const isMatch = verifyOtpHash(email, otp, user.email_otp_salt, user.email_otp_hash);
+        const isMatch = verifyOtpHash(email, otp, claimed.email_otp_salt, claimed.email_otp_hash);
         if (!isMatch) {
-            const nextAttempts = currentAttempts + 1;
-            const exhausted = nextAttempts >= OTP_MAX_ATTEMPTS;
+            const attemptCount = claimed.email_otp_attempts || 1;
+            const exhausted = attemptCount >= OTP_MAX_ATTEMPTS;
             if (exhausted) {
-                user.email_otp_hash = null;
-                user.email_otp_salt = null;
-                user.email_otp_expires_at = null;
-                user.email_otp_attempts = 0;
+                // Atomically invalidate only the matching OTP hash so a newer resend is never wiped
+                await User.updateOne({ _id: claimed._id, email_otp_hash: claimed.email_otp_hash }, {
+                    $set: {
+                        email_otp_hash: null,
+                        email_otp_salt: null,
+                        email_otp_expires_at: null,
+                        email_otp_attempts: 0,
+                    },
+                }).catch(() => { });
             }
-            else {
-                user.email_otp_attempts = nextAttempts;
-            }
-            await user.save();
             recordAuditEvent({
                 action: "USER_EMAIL_OTP_FAILED",
                 action_category: "Security",
                 entity_type: "User",
-                entity_id: String(user._id),
-                operator_id: String(user._id),
-                operator_name: user.name,
-                description: `Invalid 6-digit OTP submitted for ${user.name} (${user.email}) — attempt ${nextAttempts}/${OTP_MAX_ATTEMPTS}.`,
+                entity_id: String(claimed._id),
+                operator_id: String(claimed._id),
+                operator_name: claimed.name,
+                description: `Invalid 6-digit OTP submitted for ${claimed.name} (${claimed.email}) — attempt ${attemptCount}/${OTP_MAX_ATTEMPTS}.`,
                 severity: "Warning",
-                details: { email: user.email, attempt: nextAttempts, exhausted },
+                details: { email: claimed.email, attempt: attemptCount, exhausted },
             }).catch(() => { });
-            const remaining = Math.max(0, OTP_MAX_ATTEMPTS - nextAttempts);
+            const remaining = Math.max(0, OTP_MAX_ATTEMPTS - attemptCount);
             return res.status(exhausted ? 429 : 400).json({
                 success: false,
                 code: exhausted ? "OTP_ATTEMPTS_EXCEEDED" : "INVALID_OTP",
@@ -408,35 +465,58 @@ export const verifyEmailOtpHandler = async (req, res) => {
                     : `Incorrect verification code. ${remaining} attempt(s) remaining before this code is invalidated.`,
             });
         }
-        user.email_verified = true;
-        user.email_verified_at = new Date();
-        user.email_otp_hash = null;
-        user.email_otp_salt = null;
-        user.email_otp_expires_at = null;
-        user.email_otp_attempts = 0;
-        await user.save();
+        // Atomic verify-and-clear conditioned on the exact matching unexpired OTP hash
+        const verified = await User.findOneAndUpdate({
+            _id: claimed._id,
+            email_verified: { $ne: true },
+            email_otp_hash: claimed.email_otp_hash,
+            email_otp_expires_at: { $gt: now },
+        }, {
+            $set: {
+                email_verified: true,
+                email_verified_at: now,
+                email_otp_hash: null,
+                email_otp_salt: null,
+                email_otp_expires_at: null,
+                email_otp_attempts: 0,
+            },
+        }, { returnDocument: "after" }).lean();
+        if (!verified) {
+            return res.status(409).json({
+                success: false,
+                code: "OTP_STATE_CHANGED",
+                message: "Verification state changed. Please retry or sign in.",
+            });
+        }
         recordAuditEvent({
             action: "USER_EMAIL_VERIFIED",
             action_category: "Security",
             entity_type: "User",
-            entity_id: String(user._id),
-            operator_id: String(user._id),
-            operator_name: user.name,
-            description: `Email address verified via 6-digit OTP for ${user.name} (${user.email}).`,
+            entity_id: String(verified._id),
+            operator_id: String(verified._id),
+            operator_name: verified.name,
+            description: `Email address verified via 6-digit OTP for ${verified.name} (${verified.email}).`,
             severity: "Success",
-            details: { email: user.email, active: user.active },
+            details: { email: verified.email, active: verified.active },
         }).catch(() => { });
         return res.status(200).json({
             success: true,
             emailVerified: true,
-            active: user.active,
-            pendingApproval: !user.active,
-            message: user.active
+            active: verified.active,
+            pendingApproval: !verified.active,
+            message: verified.active
                 ? "Email verified successfully! You can now sign in."
                 : "Email verified successfully! Your account is now awaiting administrator activation before first sign in.",
         });
     }
     catch (error) {
+        if (typeof error?.message === "string" &&
+            error.message.includes("OTP signing secret is not configured")) {
+            return res.status(503).json({
+                success: false,
+                message: "Verification service is not configured on the server.",
+            });
+        }
         console.error("Verify email OTP error:", error);
         return res.status(500).json({
             success: false,
@@ -446,6 +526,8 @@ export const verifyEmailOtpHandler = async (req, res) => {
 };
 export const resendVerificationHandler = async (req, res) => {
     try {
+        // Fail closed if OTP HMAC secret is missing
+        getOtpHmacSecret();
         const email = normalizeEmail(req.body?.email);
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
             return res.status(400).json({
@@ -453,65 +535,91 @@ export const resendVerificationHandler = async (req, res) => {
                 message: "Enter a valid email address.",
             });
         }
-        const user = await User.findOne({ email }).select("+email_otp_last_sent_at name email role active email_verified");
-        if (!user) {
-            // Generic response prevents unauthenticated email enumeration
-            return res.status(200).json({
-                success: true,
-                otpExpiresInSeconds: OTP_TTL_SECONDS,
-                message: "If an unverified account exists for this email, a new verification link and 6-digit code have been sent.",
-            });
-        }
-        if (user.email_verified === true) {
-            return res.status(200).json({
-                success: true,
-                alreadyVerified: true,
-                emailVerified: true,
-                message: "Your account is already verified. Please sign in.",
-            });
-        }
-        if (user.email_otp_last_sent_at) {
-            const elapsed = Date.now() - user.email_otp_last_sent_at.getTime();
-            if (elapsed < RESEND_COOLDOWN_MS) {
-                const retryAfterSeconds = Math.max(1, Math.ceil((RESEND_COOLDOWN_MS - elapsed) / 1000));
-                return res.status(429).json({
-                    success: false,
-                    code: "RESEND_COOLDOWN",
-                    retryAfterSeconds,
-                    message: `Please wait ${retryAfterSeconds} second(s) before requesting another verification link.`,
-                });
-            }
-        }
+        const now = new Date();
+        const cooldownCutoff = new Date(now.getTime() - RESEND_COOLDOWN_MS);
         const otp = generateSixDigitOtp();
         const otpSalt = generateOtpSalt();
         const otpHash = hashOtp(email, otp, otpSalt);
-        const now = new Date();
         const otpExpiresAt = new Date(now.getTime() + OTP_TTL_MS);
-        user.email_otp_hash = otpHash;
-        user.email_otp_salt = otpSalt;
-        user.email_otp_expires_at = otpExpiresAt;
-        user.email_otp_attempts = 0;
-        user.email_otp_last_sent_at = now;
-        await user.save();
+        // Atomic cooldown-guarded OTP rotation (prevents concurrent double-sends & race conditions)
+        const rotated = await User.findOneAndUpdate({
+            email,
+            email_verified: { $ne: true },
+            $or: [
+                { email_otp_last_sent_at: null },
+                { email_otp_last_sent_at: { $exists: false } },
+                { email_otp_last_sent_at: { $lte: cooldownCutoff } },
+            ],
+        }, {
+            $set: {
+                email_otp_hash: otpHash,
+                email_otp_salt: otpSalt,
+                email_otp_expires_at: otpExpiresAt,
+                email_otp_attempts: 0,
+                email_otp_last_sent_at: now,
+            },
+        }, {
+            returnDocument: "after",
+            projection: "name email role active email_verified",
+        }).lean();
+        if (!rotated) {
+            const existing = await User.findOne({ email })
+                .select("+email_otp_last_sent_at email_verified")
+                .lean();
+            if (!existing) {
+                // Generic response prevents unauthenticated email enumeration
+                return res.status(200).json({
+                    success: true,
+                    otpExpiresInSeconds: OTP_TTL_SECONDS,
+                    message: "If an unverified account exists for this email, a new verification link and 6-digit code have been sent.",
+                });
+            }
+            if (existing.email_verified === true) {
+                return res.status(200).json({
+                    success: true,
+                    alreadyVerified: true,
+                    emailVerified: true,
+                    message: "Your account is already verified. Please sign in.",
+                });
+            }
+            const elapsed = existing.email_otp_last_sent_at
+                ? now.getTime() - existing.email_otp_last_sent_at.getTime()
+                : 0;
+            const retryAfterSeconds = Math.max(1, Math.ceil((RESEND_COOLDOWN_MS - elapsed) / 1000));
+            return res.status(429).json({
+                success: false,
+                code: "RESEND_COOLDOWN",
+                retryAfterSeconds,
+                message: `Please wait ${retryAfterSeconds} second(s) before requesting another verification link.`,
+            });
+        }
         const emailResult = await sendVerificationEmail({
-            to: user.email,
-            name: user.name,
+            to: rotated.email,
+            name: rotated.name,
             otp,
             expiresInSeconds: OTP_TTL_SECONDS,
         });
         if (!emailResult.sent) {
-            user.email_otp_last_sent_at = null;
-            await user.save().catch(() => { });
+            // Clear BOTH the never-delivered OTP AND the cooldown timestamp atomically
+            await User.updateOne({ _id: rotated._id, email_otp_hash: otpHash }, {
+                $set: {
+                    email_otp_hash: null,
+                    email_otp_salt: null,
+                    email_otp_expires_at: null,
+                    email_otp_attempts: 0,
+                    email_otp_last_sent_at: null,
+                },
+            }).catch(() => { });
             recordAuditEvent({
                 action: "USER_VERIFICATION_RESEND_FAILED",
                 action_category: "Security",
                 entity_type: "User",
-                entity_id: String(user._id),
-                operator_id: String(user._id),
-                operator_name: user.name,
-                description: `Verification resend failed for ${user.name} (${user.email}).`,
+                entity_id: String(rotated._id),
+                operator_id: String(rotated._id),
+                operator_name: rotated.name,
+                description: `Verification resend failed for ${rotated.name} (${rotated.email}); undelivered OTP was cleared.`,
                 severity: "Warning",
-                details: { email: user.email, provider: emailResult.provider },
+                details: { email: rotated.email, provider: emailResult.provider },
             }).catch(() => { });
             return res.status(503).json({
                 success: false,
@@ -523,26 +631,86 @@ export const resendVerificationHandler = async (req, res) => {
             action: "USER_VERIFICATION_RESENT",
             action_category: "Security",
             entity_type: "User",
-            entity_id: String(user._id),
-            operator_id: String(user._id),
-            operator_name: user.name,
-            description: `New 6-digit 1-minute verification OTP and link sent to ${user.name} (${user.email}) via ${emailResult.provider}.`,
+            entity_id: String(rotated._id),
+            operator_id: String(rotated._id),
+            operator_name: rotated.name,
+            description: `New 6-digit 1-minute verification OTP and link sent to ${rotated.name} (${rotated.email}) via ${emailResult.provider}.`,
             severity: "Info",
-            details: { email: user.email, provider: emailResult.provider },
+            details: { email: rotated.email, provider: emailResult.provider },
         }).catch(() => { });
         return res.status(200).json({
             success: true,
             emailSent: true,
             otpExpiresInSeconds: OTP_TTL_SECONDS,
-            email: user.email,
+            email: rotated.email,
             message: "A new verification link and 6-digit code have been sent to your email. The code expires in 1 minute.",
         });
     }
     catch (error) {
+        if (typeof error?.message === "string" &&
+            error.message.includes("OTP signing secret is not configured")) {
+            return res.status(503).json({
+                success: false,
+                message: "Verification service is not configured on the server.",
+            });
+        }
         console.error("Resend verification error:", error);
         return res.status(500).json({
             success: false,
             message: "Unable to resend verification email.",
+        });
+    }
+};
+export const getSessionStatusHandler = async (req, res) => {
+    try {
+        const operatorId = (req.operator?.id || "").trim();
+        if (!operatorId || !mongoose.Types.ObjectId.isValid(operatorId)) {
+            return res.status(401).json({
+                success: false,
+                valid: false,
+                code: "SESSION_INVALID",
+                message: "Invalid session identity.",
+            });
+        }
+        const user = await User.findById(operatorId)
+            .select("name email role gr_number active email_verified email_verified_at last_login_at createdAt")
+            .lean();
+        if (!user) {
+            return res.status(401).json({
+                success: false,
+                valid: false,
+                code: "SESSION_INVALID",
+                message: "Account no longer exists.",
+            });
+        }
+        if (user.email_verified !== true) {
+            return res.status(403).json({
+                success: false,
+                valid: false,
+                code: "EMAIL_NOT_VERIFIED",
+                message: "Email verification is required.",
+            });
+        }
+        if (!user.active) {
+            return res.status(403).json({
+                success: false,
+                valid: false,
+                code: "ACCOUNT_INACTIVE",
+                message: "Account is inactive or deactivated.",
+            });
+        }
+        return res.status(200).json({
+            success: true,
+            valid: true,
+            user: publicUser(user),
+        });
+    }
+    catch (error) {
+        console.error("Session status check error:", error);
+        return res.status(500).json({
+            success: false,
+            valid: false,
+            message: "Unable to validate session.",
         });
     }
 };
@@ -553,7 +721,7 @@ export const listUsersHandler = async (req, res) => {
             return res.status(auth.status).json({ success: false, message: auth.message });
         }
         const users = await User.find()
-            .select("name email role active email_verified email_verified_at last_login_at createdAt")
+            .select("name email role gr_number active email_verified email_verified_at last_login_at createdAt")
             .sort({ createdAt: -1 })
             .lean();
         return res.status(200).json({
@@ -579,6 +747,12 @@ export const updateUserAccessHandler = async (req, res) => {
         if (!mongoose.Types.ObjectId.isValid(targetId)) {
             return res.status(400).json({ success: false, message: "Invalid user ID." });
         }
+        const target = await User.findById(targetId)
+            .select("name email role gr_number active email_verified")
+            .lean();
+        if (!target) {
+            return res.status(404).json({ success: false, message: "User account not found." });
+        }
         const updates = {};
         if (typeof req.body?.active === "boolean") {
             updates.active = req.body.active;
@@ -591,10 +765,54 @@ export const updateUserAccessHandler = async (req, res) => {
             updates.email_verified = req.body.email_verified;
             updates.email_verified_at = req.body.email_verified ? new Date() : null;
         }
+        if (req.body && Object.prototype.hasOwnProperty.call(req.body, "gr_number")) {
+            const rawGr = req.body.gr_number;
+            if (rawGr === null || (typeof rawGr === "string" && rawGr.trim() === "")) {
+                updates.gr_number = null;
+            }
+            else if (typeof rawGr === "string") {
+                const cleanedGr = rawGr.trim();
+                if (cleanedGr.length > 40 || /[/\\]/.test(cleanedGr)) {
+                    return res.status(400).json({
+                        success: false,
+                        message: "Invalid GR Number format.",
+                    });
+                }
+                const existingOwner = await User.findOne({
+                    _id: { $ne: target._id },
+                    gr_number: { $regex: new RegExp(`^${cleanedGr.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i") },
+                })
+                    .select("_id email")
+                    .lean();
+                if (existingOwner) {
+                    return res.status(409).json({
+                        success: false,
+                        message: "This GR Number is already linked to another user account.",
+                    });
+                }
+                updates.gr_number = cleanedGr;
+            }
+            else {
+                return res.status(400).json({
+                    success: false,
+                    message: "GR Number must be a string or null.",
+                });
+            }
+        }
+        const effectiveRole = updates.role ?? target.role;
+        if (updates.gr_number && effectiveRole !== "student") {
+            return res.status(400).json({
+                success: false,
+                message: "GR Number can only be linked to accounts with the Student role.",
+            });
+        }
+        if (updates.role && updates.role !== "student" && target.gr_number) {
+            updates.gr_number = null;
+        }
         if (Object.keys(updates).length === 0) {
             return res.status(400).json({
                 success: false,
-                message: "Provide active, role, or email_verified to update.",
+                message: "Provide active, role, email_verified, or gr_number to update.",
             });
         }
         if (targetId === auth.admin.id &&
@@ -606,11 +824,48 @@ export const updateUserAccessHandler = async (req, res) => {
                 message: "Administrators cannot deactivate, unverify, or demote their own account.",
             });
         }
-        const updated = await User.findByIdAndUpdate(targetId, { $set: updates }, { new: true })
-            .select("name email role active email_verified email_verified_at last_login_at createdAt")
+        // Protect the final active, verified administrator from lockout
+        const wasActiveVerifiedAdmin = target.role === "admin" &&
+            target.active === true &&
+            target.email_verified === true;
+        const nextRole = updates.role ?? target.role;
+        const nextActive = updates.active ?? target.active;
+        const nextVerified = updates.email_verified ?? target.email_verified;
+        const willBeActiveVerifiedAdmin = nextRole === "admin" && nextActive === true && nextVerified === true;
+        if (wasActiveVerifiedAdmin && !willBeActiveVerifiedAdmin) {
+            const otherActiveAdmins = await User.countDocuments({
+                _id: { $ne: target._id },
+                role: "admin",
+                active: true,
+                email_verified: true,
+            });
+            if (otherActiveAdmins < 1) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Cannot demote, deactivate, or unverify the last active verified administrator.",
+                });
+            }
+        }
+        const updated = await User.findByIdAndUpdate(targetId, { $set: updates }, { returnDocument: "after" })
+            .select("name email role gr_number active email_verified email_verified_at last_login_at createdAt")
             .lean();
         if (!updated) {
             return res.status(404).json({ success: false, message: "User account not found." });
+        }
+        // Race-condition safety guard: ensure at least one active verified admin still exists
+        if (wasActiveVerifiedAdmin && !willBeActiveVerifiedAdmin) {
+            const remainingAdmins = await User.countDocuments({
+                role: "admin",
+                active: true,
+                email_verified: true,
+            });
+            if (remainingAdmins < 1) {
+                await User.updateOne({ _id: target._id }, { $set: { role: "admin", active: true, email_verified: true } }).catch(() => { });
+                return res.status(409).json({
+                    success: false,
+                    message: "Operation rolled back to prevent leaving the system without an active verified administrator.",
+                });
+            }
         }
         recordAuditEvent({
             action: "USER_ACCESS_UPDATED",
@@ -619,7 +874,7 @@ export const updateUserAccessHandler = async (req, res) => {
             entity_id: String(updated._id),
             operator_id: auth.admin.id,
             operator_name: auth.admin.name,
-            description: `Administrator ${auth.admin.name} updated access for ${updated.name} (${updated.email}): active=${updated.active}, role=${updated.role}, email_verified=${updated.email_verified}.`,
+            description: `Administrator ${auth.admin.name} updated access for ${updated.name} (${updated.email}): active=${updated.active}, role=${updated.role}, email_verified=${updated.email_verified}, gr_number=${updated.gr_number ?? "none"}.`,
             severity: "Info",
             details: { targetEmail: updated.email, updates },
         }).catch(() => { });

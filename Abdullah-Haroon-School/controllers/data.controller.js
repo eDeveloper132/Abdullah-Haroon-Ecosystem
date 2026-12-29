@@ -248,6 +248,31 @@ export const getStudentLedgerHandler = async (req, res) => {
             });
             return;
         }
+        // Defense-in-depth: student role can only retrieve their own bound GR number
+        if (req.operator?.role === "student") {
+            const boundGr = (req.operator.gr_number || "").trim();
+            if (!boundGr) {
+                res.status(403).json({
+                    success: false,
+                    message: "Your student account is not yet linked to a GR Number. Please contact the school administrator.",
+                });
+                return;
+            }
+            if (id.trim().toLowerCase() !== boundGr.toLowerCase()) {
+                res.status(403).json({
+                    success: false,
+                    message: "Forbidden: students may only access their own fee ledger.",
+                });
+                return;
+            }
+            const result = await getStudentFeeLedger(boundGr);
+            if (!result.success) {
+                res.status(404).json(result);
+                return;
+            }
+            res.status(200).json(result);
+            return;
+        }
         const result = await getStudentFeeLedger(id);
         if (!result.success) {
             res.status(404).json(result);

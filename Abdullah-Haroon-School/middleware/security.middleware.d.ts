@@ -1,7 +1,10 @@
 import type { NextFunction, Request, Response } from "express";
+export type OperatorRole = "admin" | "staff" | "teacher" | "cashier" | "student";
 export interface AuthenticatedOperator {
     id: string;
     name: string;
+    role: OperatorRole | null;
+    gr_number?: string | null;
 }
 export interface AuthenticatedRequest extends Request {
     operator?: AuthenticatedOperator;
@@ -21,6 +24,21 @@ export declare const createRateLimiter: (maxRequests?: number, windowMs?: number
  * Fails closed with HTTP 503 if no secret is configured.
  */
 export declare const requireApiAuth: (req: AuthenticatedRequest, res: Response, next: NextFunction) => void;
+/**
+ * Revalidates the operator against MongoDB on every protected request.
+ * - Fails closed with HTTP 403 when X-Operator-Role is missing.
+ * - Rejects deleted, inactive, or unverified accounts immediately (no stale 7-day sessions).
+ * - Replaces req.operator role/name/gr_number with authoritative database values.
+ */
+export declare const requireActiveOperator: (req: AuthenticatedRequest, res: Response, next: NextFunction) => Promise<void>;
+/**
+ * Role-based access guard middleware (defense in depth behind Next.js BFF proxy).
+ */
+export declare const requireRole: (...allowed: OperatorRole[]) => (req: AuthenticatedRequest, res: Response, next: NextFunction) => void;
+/**
+ * Role guard with read/write separation (e.g., GET allowed for more roles than mutations).
+ */
+export declare const requireRoleByMethod: (readRoles: OperatorRole[], writeRoles: OperatorRole[], customCheck?: (req: AuthenticatedRequest) => boolean) => (req: AuthenticatedRequest, res: Response, next: NextFunction) => void;
 /**
  * Global serverless-safe MongoDB connection guard.
  * Guarantees every API route has an active connection even on warm Vercel containers.

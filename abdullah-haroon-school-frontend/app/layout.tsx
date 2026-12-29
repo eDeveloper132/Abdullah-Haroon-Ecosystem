@@ -3,6 +3,7 @@ import "./globals.css";
 import { Navbar } from "../components/common/Navbar";
 import { Footer } from "../components/common/Footer";
 import { PwaRegister } from "../components/common/PwaRegister";
+import { AuthProvider } from "../components/common/AuthProvider";
 
 export const metadata: Metadata = {
   title: "Lady Nusrat Haroon School - Management & Billing Portal",
@@ -38,9 +39,11 @@ export default function RootLayout({
     <html lang="en" className="h-full antialiased">
       <body className="min-h-full flex flex-col font-sans bg-slate-50 text-slate-900 selection:bg-emerald-500 selection:text-white">
         <PwaRegister />
-        <Navbar />
-        <div className="flex-1 w-full">{children}</div>
-        <Footer />
+        <AuthProvider>
+          <Navbar />
+          <div className="flex-1 w-full">{children}</div>
+          <Footer />
+        </AuthProvider>
       </body>
     </html>
   );

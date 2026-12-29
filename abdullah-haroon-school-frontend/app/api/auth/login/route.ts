@@ -7,6 +7,7 @@ import {
   getAuthSecret,
   type UserRole,
 } from "../../../../utils/auth";
+import { getRoleHomeRoute } from "../../../../utils/rbac";
 
 // In-memory brute-force limiter (10 failed attempts per IP per 15-minute window)
 const MAX_ATTEMPTS = 10;
@@ -150,6 +151,17 @@ export async function POST(request: Request) {
     const response = NextResponse.json({
       success: true,
       message: "Access granted. Welcome to Lady Nusrat Haroon School Portal.",
+      user: {
+        id: String(data.user.id),
+        name: String(data.user.name),
+        email: String(data.user.email || ""),
+        role: resolvedRole,
+        gr_number:
+          typeof data.user.gr_number === "string" && data.user.gr_number.trim()
+            ? data.user.gr_number.trim()
+            : null,
+      },
+      redirectTo: getRoleHomeRoute(resolvedRole),
     });
 
     response.cookies.set(AUTH_COOKIE_NAME, token, {

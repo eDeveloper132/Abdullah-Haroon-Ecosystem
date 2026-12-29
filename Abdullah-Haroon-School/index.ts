@@ -15,6 +15,9 @@ import {
   securityHeadersMiddleware,
   createRateLimiter,
   requireApiAuth,
+  requireActiveOperator,
+  requireRole,
+  requireRoleByMethod,
   ensureDbConnection,
   notFoundHandler,
   globalErrorHandler,
@@ -66,6 +69,7 @@ app.use(
       "X-API-Key",
       "X-Operator-Id",
       "X-Operator-Name",
+      "X-Operator-Role",
       "Idempotency-Key",
     ],
   })
@@ -90,29 +94,97 @@ app.use("/api", createRateLimiter(300, 60_000));
 app.use("/api", requireApiAuth);
 app.use("/api", ensureDbConnection);
 
-// Student routes
-app.use("/api/data", uploadDataRouter);
+// Student routes (Admin & Staff full; Cashier & Teacher GET-only; Student GET own bound /:gr/ledger only)
+app.use(
+  "/api/data",
+  requireActiveOperator,
+  requireRoleByMethod(
+    ["admin", "staff", "cashier", "teacher", "student"],
+    ["admin", "staff"],
+    (req) => {
+      if (req.operator?.role === "student") {
+        const match = /^\/students\/([^/]+)\/ledger\/?$/i.exec(req.path);
+        if (!match || !match[1]) return false;
+        const boundGr = (req.operator.gr_number || "").trim();
+        if (!boundGr) return false;
+        let requestedGr = "";
+        try {
+          requestedGr = decodeURIComponent(match[1]).trim();
+        } catch {
+          return false;
+        }
+        return requestedGr.toLowerCase() === boundGr.toLowerCase();
+      }
+      return true;
+    }
+  ),
+  uploadDataRouter
+);
 
-// Fee structure routes
-app.use("/api/fee", uploadFeeRouter);
+// Fee structure routes (Admin & Cashier full; Student GET /list or /stats only)
+app.use(
+  "/api/fee",
+  requireActiveOperator,
+  requireRoleByMethod(
+    ["admin", "cashier", "student"],
+    ["admin", "cashier"],
+    (req) => {
+      if (req.operator?.role === "student") {
+        return /^\/(list|stats)\/?$/i.test(req.path);
+      }
+      return true;
+    }
+  ),
+  uploadFeeRouter
+);
 
-// Fee voucher and billing routes
-app.use("/api/vouchers", voucherRouter);
+// Fee voucher and billing routes (Admin & Cashier)
+app.use(
+  "/api/vouchers",
+  requireActiveOperator,
+  requireRole("admin", "cashier"),
+  voucherRouter
+);
 
-// System Audit Trail & Security routes
-app.use("/api/audit", auditRouter);
+// System Audit Trail & Security routes (Admin only)
+app.use(
+  "/api/audit",
+  requireActiveOperator,
+  requireRole("admin"),
+  auditRouter
+);
 
-// Teacher Record System routes
-app.use("/api/teachers", teacherRouter);
+// Teacher Record System routes (Admin only)
+app.use(
+  "/api/teachers",
+  requireActiveOperator,
+  requireRole("admin"),
+  teacherRouter
+);
 
-// Daily & Monthly Attendance routes (Teachers)
-app.use("/api/attendance", attendanceRouter);
+// Daily & Monthly Attendance routes — Faculty (Admin & Staff only)
+app.use(
+  "/api/attendance",
+  requireActiveOperator,
+  requireRole("admin", "staff"),
+  attendanceRouter
+);
 
-// Daily & Monthly Student Attendance routes
-app.use("/api/student-attendance", studentAttendanceRouter);
+// Daily & Monthly Student Attendance routes (Admin, Teacher, Staff)
+app.use(
+  "/api/student-attendance",
+  requireActiveOperator,
+  requireRole("admin", "teacher", "staff"),
+  studentAttendanceRouter
+);
 
-// Account Management & Ledger routes (Salaries, Dues, Expenses)
-app.use("/api/accounts", accountRouter);
+// Account Management & Ledger routes — Salaries, Dues, Expenses (Admin & Cashier)
+app.use(
+  "/api/accounts",
+  requireActiveOperator,
+  requireRole("admin", "cashier"),
+  accountRouter
+);
 
 // Global JSON 404 & sanitized error handler
 app.use(notFoundHandler);

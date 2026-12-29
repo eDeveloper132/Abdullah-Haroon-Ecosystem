@@ -6,6 +6,7 @@ export interface IUser extends Document {
     email: string;
     password_hash: string;
     role: UserRole;
+    gr_number: string | null;
     active: boolean;
     email_verified: boolean;
     email_verified_at: Date | null;

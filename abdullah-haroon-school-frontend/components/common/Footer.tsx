@@ -3,9 +3,12 @@
 import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useAuth } from "./AuthProvider";
+import { canAccessPage } from "../../utils/rbac";
 
 export const Footer = () => {
   const pathname = usePathname();
+  const { user } = useAuth();
   const currentYear = new Date().getFullYear();
 
   if (pathname === "/login") {
@@ -17,6 +20,17 @@ export const Footer = () => {
       </footer>
     );
   }
+
+  const role = user?.role;
+  const showStudents = role ? canAccessPage(role, "/students") : false;
+  const showStudentsUpload = role ? canAccessPage(role, "/students/upload") : false;
+  const showFees = role ? canAccessPage(role, "/fees") : false;
+  const showVouchers = role ? canAccessPage(role, "/vouchers") : false;
+  const showTeachers = role ? canAccessPage(role, "/teachers") : false;
+  const showAttendance = role ? canAccessPage(role, "/attendance") : false;
+  const showAccounts = role ? canAccessPage(role, "/accounts") : false;
+  const showAdminUsers = role ? canAccessPage(role, "/admin/users") : false;
+  const showStudentPortal = role === "student";
 
   return (
     <footer className="border-t border-slate-200/90 bg-white/95 text-slate-600 text-xs print:hidden mt-auto">
@@ -33,7 +47,7 @@ export const Footer = () => {
                   Lady Nusrat Haroon School
                 </h3>
                 <p className="text-[11px] text-slate-500 font-medium">
-                  Educational Trust & School Ecosystem
+                  Educational Trust &amp; School Portal
                 </p>
               </div>
             </div>
@@ -54,170 +68,126 @@ export const Footer = () => {
             </div>
           </div>
 
-          {/* Quick Links: Students */}
-          <div>
-            <h4 className="font-bold text-slate-900 text-[11px] uppercase tracking-wider mb-3">
-              Students Portal
-            </h4>
-            <ul className="space-y-2 text-[11px]">
-              <li>
-                <Link
-                  href="/students"
-                  className="hover:text-emerald-700 transition-colors flex items-center gap-1.5"
-                >
-                  <span className="text-slate-400">›</span>
-                  Admissions Ledger
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/students/upload"
-                  className="hover:text-emerald-700 transition-colors flex items-center gap-1.5"
-                >
-                  <span className="text-slate-400">›</span>
-                  Excel Bulk Upload
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/students/upload"
-                  className="hover:text-emerald-700 transition-colors flex items-center gap-1.5"
-                >
-                  <span className="text-slate-400">›</span>
-                  Manual Student Entry
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/students"
-                  className="hover:text-emerald-700 transition-colors flex items-center gap-1.5"
-                >
-                  <span className="text-slate-400">›</span>
-                  Export Student Data
-                </Link>
-              </li>
-            </ul>
-          </div>
+          {showStudentPortal && (
+            <div>
+              <h4 className="font-bold text-slate-900 text-[11px] uppercase tracking-wider mb-3">
+                Student Portal
+              </h4>
+              <ul className="space-y-2 text-[11px]">
+                <li>
+                  <Link href="/student-portal" className="hover:text-emerald-700 transition-colors flex items-center gap-1.5">
+                    <span className="text-slate-400">›</span>
+                    Fee Statement Lookup
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/student-portal#fee-schedule" className="hover:text-emerald-700 transition-colors flex items-center gap-1.5">
+                    <span className="text-slate-400">›</span>
+                    Official Class Fee Schedule
+                  </Link>
+                </li>
+              </ul>
+            </div>
+          )}
 
-          {/* Quick Links: Class Fees */}
-          <div>
-            <h4 className="font-bold text-slate-900 text-[11px] uppercase tracking-wider mb-3">
-              Fee Structures
-            </h4>
-            <ul className="space-y-2 text-[11px]">
-              <li>
-                <Link
-                  href="/fees"
-                  className="hover:text-indigo-700 transition-colors flex items-center gap-1.5"
-                >
-                  <span className="text-slate-400">›</span>
-                  Class Rates Ledger
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/fees/upload"
-                  className="hover:text-indigo-700 transition-colors flex items-center gap-1.5"
-                >
-                  <span className="text-slate-400">›</span>
-                  Configure Class Fees
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/fees/upload"
-                  className="hover:text-indigo-700 transition-colors flex items-center gap-1.5"
-                >
-                  <span className="text-slate-400">›</span>
-                  Fee Excel Importer
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/fees"
-                  className="hover:text-indigo-700 transition-colors flex items-center gap-1.5"
-                >
-                  <span className="text-slate-400">›</span>
-                  Penalty & Due Rules
-                </Link>
-              </li>
-            </ul>
-          </div>
+          {showStudents && (
+            <div>
+              <h4 className="font-bold text-slate-900 text-[11px] uppercase tracking-wider mb-3">
+                Students Portal
+              </h4>
+              <ul className="space-y-2 text-[11px]">
+                <li>
+                  <Link href="/students" className="hover:text-emerald-700 transition-colors flex items-center gap-1.5">
+                    <span className="text-slate-400">›</span>
+                    Admissions Ledger
+                  </Link>
+                </li>
+                {showStudentsUpload && (
+                  <li>
+                    <Link href="/students/upload" className="hover:text-emerald-700 transition-colors flex items-center gap-1.5">
+                      <span className="text-slate-400">›</span>
+                      Upload &amp; Add Students
+                    </Link>
+                  </li>
+                )}
+              </ul>
+            </div>
+          )}
 
-          {/* Quick Links: Vouchers & Cashier */}
-          <div>
-            <h4 className="font-bold text-slate-900 text-[11px] uppercase tracking-wider mb-3">
-              Billing & Cashier
-            </h4>
-            <ul className="space-y-2 text-[11px]">
-              <li>
-                <Link
-                  href="/vouchers"
-                  className="hover:text-purple-700 transition-colors flex items-center gap-1.5"
-                >
-                  <span className="text-slate-400">›</span>
-                  Monthly Fee Vouchers
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/vouchers"
-                  className="hover:text-purple-700 transition-colors flex items-center gap-1.5"
-                >
-                  <span className="text-slate-400">›</span>
-                  Cashier Fee Collection
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/vouchers"
-                  className="hover:text-purple-700 transition-colors flex items-center gap-1.5"
-                >
-                  <span className="text-slate-400">›</span>
-                  Official Receipts Desk
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/vouchers"
-                  className="hover:text-purple-700 transition-colors flex items-center gap-1.5"
-                >
-                  <span className="text-slate-400">›</span>
-                  3-Part Strip Printing
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/teachers"
-                  className="hover:text-teal-700 transition-colors flex items-center gap-1.5 font-semibold text-slate-800"
-                >
-                  <span className="text-teal-500 font-bold">›</span>
-                  Teacher & Faculty Records
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/attendance"
-                  className="hover:text-blue-700 transition-colors flex items-center gap-1.5 font-semibold text-slate-800"
-                >
-                  <span className="text-blue-500 font-bold">›</span>
-                  Teacher Daily Attendance
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/accounts"
-                  className="hover:text-emerald-700 transition-colors flex items-center gap-1.5 font-semibold text-slate-800"
-                >
-                  <span className="text-emerald-500 font-bold">›</span>
-                  Accounts, Payroll & Dues
-                </Link>
-              </li>
-            </ul>
-          </div>
+          {showFees && (
+            <div>
+              <h4 className="font-bold text-slate-900 text-[11px] uppercase tracking-wider mb-3">
+                Fee Structures
+              </h4>
+              <ul className="space-y-2 text-[11px]">
+                <li>
+                  <Link href="/fees" className="hover:text-indigo-700 transition-colors flex items-center gap-1.5">
+                    <span className="text-slate-400">›</span>
+                    Class Rates Ledger
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/fees/upload" className="hover:text-indigo-700 transition-colors flex items-center gap-1.5">
+                    <span className="text-slate-400">›</span>
+                    Configure Class Fees
+                  </Link>
+                </li>
+              </ul>
+            </div>
+          )}
+
+          {(showVouchers || showTeachers || showAttendance || showAccounts || showAdminUsers) && (
+            <div>
+              <h4 className="font-bold text-slate-900 text-[11px] uppercase tracking-wider mb-3">
+                Operations
+              </h4>
+              <ul className="space-y-2 text-[11px]">
+                {showVouchers && (
+                  <li>
+                    <Link href="/vouchers" className="hover:text-purple-700 transition-colors flex items-center gap-1.5">
+                      <span className="text-slate-400">›</span>
+                      Vouchers &amp; Cashier Desk
+                    </Link>
+                  </li>
+                )}
+                {showTeachers && (
+                  <li>
+                    <Link href="/teachers" className="hover:text-teal-700 transition-colors flex items-center gap-1.5 font-semibold text-slate-800">
+                      <span className="text-teal-500 font-bold">›</span>
+                      Teacher &amp; Faculty Records
+                    </Link>
+                  </li>
+                )}
+                {showAttendance && (
+                  <li>
+                    <Link href="/attendance" className="hover:text-blue-700 transition-colors flex items-center gap-1.5 font-semibold text-slate-800">
+                      <span className="text-blue-500 font-bold">›</span>
+                      {role === "teacher" ? "Student Roll Call Attendance" : "Daily Attendance"}
+                    </Link>
+                  </li>
+                )}
+                {showAccounts && (
+                  <li>
+                    <Link href="/accounts" className="hover:text-emerald-700 transition-colors flex items-center gap-1.5 font-semibold text-slate-800">
+                      <span className="text-emerald-500 font-bold">›</span>
+                      Accounts, Payroll &amp; Dues
+                    </Link>
+                  </li>
+                )}
+                {showAdminUsers && (
+                  <li>
+                    <Link href="/admin/users" className="hover:text-amber-700 transition-colors flex items-center gap-1.5 font-semibold text-slate-800">
+                      <span className="text-amber-500 font-bold">›</span>
+                      User Accounts &amp; Approvals
+                    </Link>
+                  </li>
+                )}
+              </ul>
+            </div>
+          )}
         </div>
 
-        {/* Bottom Bar: Copyright & Compliance */}
+        {/* Bottom Bar */}
         <div className="mt-8 pt-6 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3 text-[10px] text-slate-400">
           <div>
             © {currentYear} Lady Nusrat Haroon School Ecosystem. All rights reserved.
@@ -225,7 +195,7 @@ export const Footer = () => {
           <div className="flex items-center gap-4">
             <span>Orphanage 100% Fee Exemption</span>
             <span>•</span>
-            <span>Sequential Voucher & Receipt Records</span>
+            <span>Sequential Voucher &amp; Receipt Records</span>
           </div>
         </div>
       </div>

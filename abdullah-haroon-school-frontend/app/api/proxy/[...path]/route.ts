@@ -4,6 +4,12 @@ import {
   getAuthSecret,
   verifySignedSessionToken,
 } from "../../../../utils/auth";
+import { canAccessProxyEndpoint, normalizeRole } from "../../../../utils/rbac";
+import {
+  clearSessionCookie,
+  revalidateSessionWithBackend,
+  syncSessionCookieIfChanged,
+} from "../../../../utils/session-server";
 
 const ALLOWED_TOP_SEGMENTS = new Set([
   "data",
@@ -91,15 +97,65 @@ async function handleProxy(
     );
   }
 
+  // Revalidate active, email_verified, role, and student gr_number against MongoDB
+  const revalidated = await revalidateSessionWithBackend(session);
+  if (revalidated.status === "invalid") {
+    const res = NextResponse.json(
+      {
+        success: false,
+        ...(revalidated.code ? { code: revalidated.code } : {}),
+        message: revalidated.message,
+      },
+      { status: revalidated.httpStatus }
+    );
+    clearSessionCookie(res);
+    return res;
+  }
+  if (revalidated.status === "unavailable") {
+    return NextResponse.json(
+      { success: false, message: revalidated.message },
+      { status: revalidated.httpStatus }
+    );
+  }
+
+  const liveUser = revalidated.user;
+
+  // Enforce strict role-based API proxy permissions (including student GR binding) using live DB state
+  const role = normalizeRole(liveUser.role);
+  const topSegment = cleanSegments[0]!;
+  const subPath = cleanSegments.slice(1).join("/");
+  if (
+    !canAccessProxyEndpoint(
+      role,
+      topSegment,
+      subPath,
+      request.method,
+      liveUser.gr_number
+    )
+  ) {
+    const deniedMessage =
+      role === "student" && !liveUser.gr_number
+        ? "Your student account is not yet linked to a GR Number. Contact the school administrator."
+        : role === "student" && topSegment === "data"
+        ? "Access denied: students may only view their own bound GR number fee statement."
+        : "Access denied: your account role does not have permission for this action.";
+    const res = NextResponse.json(
+      { success: false, message: deniedMessage },
+      { status: 403 }
+    );
+    await syncSessionCookieIfChanged(res, session, liveUser, authSecret);
+    return res;
+  }
+
   const encodedPath = cleanSegments.map((s) => encodeURIComponent(s)).join("/");
   const queryString = request.nextUrl.search || "";
   const targetUrl = `${backendBase}/api/${encodedPath}${queryString}`;
 
   const forwardHeaders: Record<string, string> = {
     Authorization: `Bearer ${backendSecret}`,
-    "X-Operator-Id": session.sub,
-    "X-Operator-Name": session.name,
-    "X-Operator-Role": session.role || "staff",
+    "X-Operator-Id": liveUser.id,
+    "X-Operator-Name": liveUser.name,
+    "X-Operator-Role": role,
   };
 
   const contentType = request.headers.get("content-type");
@@ -138,7 +194,9 @@ async function handleProxy(
       };
     }
 
-    return NextResponse.json(parsed, { status: upstream.status });
+    const res = NextResponse.json(parsed, { status: upstream.status });
+    await syncSessionCookieIfChanged(res, session, liveUser, authSecret);
+    return res;
   } catch (err) {
     console.error("BFF proxy error:", err);
     return NextResponse.json(

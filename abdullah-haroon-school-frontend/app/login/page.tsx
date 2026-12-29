@@ -3,6 +3,7 @@
 import React, { useState, useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { sanitizeRedirectPath } from "../../utils/auth";
+import { canAccessPage, getRoleHomeRoute } from "../../utils/rbac";
 
 type AuthMode = "login" | "signup" | "verify";
 
@@ -203,8 +204,14 @@ function AuthForm() {
       setUnverifiedEmail(null);
       setRedirecting(true);
       setSuccessMessage("Signed in successfully. Entering portal...");
+      const role = data.user?.role;
+      const requestedPath = fromTarget.split("?")[0] || "/";
+      const destination =
+        role && fromTarget && fromTarget !== "/" && canAccessPage(role, requestedPath)
+          ? fromTarget
+          : data.redirectTo || getRoleHomeRoute(role);
       window.setTimeout(() => {
-        window.location.href = fromTarget;
+        window.location.href = destination;
       }, 300);
     } catch (error) {
       console.error("Authentication request error:", error);

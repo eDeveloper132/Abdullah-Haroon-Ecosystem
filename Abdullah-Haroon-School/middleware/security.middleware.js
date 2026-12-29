@@ -1,5 +1,7 @@
 import crypto from "node:crypto";
+import mongoose from "mongoose";
 import { connectDB } from "../db/mongoose.js";
+import User from "../models/user.model.js";
 /**
  * Constant-time string comparison to prevent timing side-channel attacks.
  */
@@ -103,14 +105,146 @@ export const requireApiAuth = (req, res, next) => {
     }
     const rawOpId = req.headers["x-operator-id"];
     const rawOpName = req.headers["x-operator-name"];
+    const rawOpRole = req.headers["x-operator-role"];
     const operatorId = typeof rawOpId === "string" && rawOpId.trim()
         ? rawOpId.trim().slice(0, 64)
         : "SYSTEM-PORTAL";
     const operatorName = typeof rawOpName === "string" && rawOpName.trim()
         ? rawOpName.trim().slice(0, 100)
         : "Portal Administrator";
-    req.operator = { id: operatorId, name: operatorName };
+    const allowedRoles = new Set([
+        "admin",
+        "staff",
+        "teacher",
+        "cashier",
+        "student",
+    ]);
+    const rawRoleText = typeof rawOpRole === "string" ? rawOpRole.trim().toLowerCase() : "";
+    if (rawRoleText && !allowedRoles.has(rawRoleText)) {
+        res.status(403).json({
+            success: false,
+            message: "Forbidden: unrecognized operator role.",
+        });
+        return;
+    }
+    // Fail closed: missing X-Operator-Role never defaults to admin
+    const operatorRole = rawRoleText
+        ? rawRoleText
+        : null;
+    req.operator = { id: operatorId, name: operatorName, role: operatorRole };
     next();
+};
+/**
+ * Revalidates the operator against MongoDB on every protected request.
+ * - Fails closed with HTTP 403 when X-Operator-Role is missing.
+ * - Rejects deleted, inactive, or unverified accounts immediately (no stale 7-day sessions).
+ * - Replaces req.operator role/name/gr_number with authoritative database values.
+ */
+export const requireActiveOperator = async (req, res, next) => {
+    if (req.method === "OPTIONS") {
+        next();
+        return;
+    }
+    if (!req.operator?.role) {
+        res.status(403).json({
+            success: false,
+            message: "Forbidden: operator role header is required.",
+        });
+        return;
+    }
+    const operatorId = (req.operator.id || "").trim();
+    if (!operatorId || !mongoose.Types.ObjectId.isValid(operatorId)) {
+        res.status(401).json({
+            success: false,
+            message: "Unauthorized: valid operator identity is required.",
+        });
+        return;
+    }
+    try {
+        const dbUser = await User.findById(operatorId)
+            .select("name role active email_verified gr_number")
+            .lean();
+        if (!dbUser) {
+            res.status(401).json({
+                success: false,
+                code: "SESSION_INVALID",
+                message: "Unauthorized: user account no longer exists.",
+            });
+            return;
+        }
+        if (dbUser.email_verified !== true) {
+            res.status(403).json({
+                success: false,
+                code: "EMAIL_NOT_VERIFIED",
+                message: "Forbidden: email verification is required.",
+            });
+            return;
+        }
+        if (!dbUser.active) {
+            res.status(403).json({
+                success: false,
+                code: "ACCOUNT_INACTIVE",
+                message: "Forbidden: account is inactive or deactivated.",
+            });
+            return;
+        }
+        // Authoritative database state overrides any stale cookie/header role
+        req.operator = {
+            id: String(dbUser._id),
+            name: dbUser.name,
+            role: dbUser.role,
+            gr_number: dbUser.gr_number ?? null,
+        };
+        next();
+    }
+    catch (err) {
+        next(err);
+    }
+};
+/**
+ * Role-based access guard middleware (defense in depth behind Next.js BFF proxy).
+ */
+export const requireRole = (...allowed) => {
+    const allowedSet = new Set(allowed);
+    return (req, res, next) => {
+        if (req.method === "OPTIONS") {
+            next();
+            return;
+        }
+        const role = req.operator?.role;
+        if (!role || !allowedSet.has(role)) {
+            res.status(403).json({
+                success: false,
+                message: "Forbidden: your account role is not permitted to access this resource.",
+            });
+            return;
+        }
+        next();
+    };
+};
+/**
+ * Role guard with read/write separation (e.g., GET allowed for more roles than mutations).
+ */
+export const requireRoleByMethod = (readRoles, writeRoles, customCheck) => {
+    const readSet = new Set(readRoles);
+    const writeSet = new Set(writeRoles);
+    return (req, res, next) => {
+        if (req.method === "OPTIONS") {
+            next();
+            return;
+        }
+        const role = req.operator?.role;
+        const isRead = req.method === "GET" || req.method === "HEAD";
+        const allowed = isRead ? readSet : writeSet;
+        if (!role || !allowed.has(role) || (customCheck && !customCheck(req))) {
+            res.status(403).json({
+                success: false,
+                message: "Forbidden: your account role is not permitted to perform this operation.",
+            });
+            return;
+        }
+        next();
+    };
 };
 /**
  * Global serverless-safe MongoDB connection guard.

@@ -33,6 +33,14 @@ const UserSchema = new Schema({
         default: "staff",
         index: true,
     },
+    gr_number: {
+        type: String,
+        trim: true,
+        maxlength: 40,
+        default: null,
+        index: true,
+        sparse: true,
+    },
     active: {
         type: Boolean,
         default: true,

@@ -1,4 +1,5 @@
 import type { Request, Response } from "express";
+import type { AuthenticatedRequest } from "../middleware/security.middleware.js";
 import { connectDB } from "../db/mongoose.js";
 import { parsePagination } from "../utils/parsers.js";
 import {
@@ -267,7 +268,7 @@ export const toggleStudentStatusHandler = async (req: Request, res: Response): P
  * GET /api/data/students/:id/ledger
  * Individual Student Fee Ledger (Section 5 View 3)
  */
-export const getStudentLedgerHandler = async (req: Request, res: Response): Promise<void> => {
+export const getStudentLedgerHandler = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   try {
     await connectDB();
     const rawId = req.params.id;
@@ -278,6 +279,33 @@ export const getStudentLedgerHandler = async (req: Request, res: Response): Prom
         success: false,
         message: "Student ID or GR Number parameter is required.",
       });
+      return;
+    }
+
+    // Defense-in-depth: student role can only retrieve their own bound GR number
+    if (req.operator?.role === "student") {
+      const boundGr = (req.operator.gr_number || "").trim();
+      if (!boundGr) {
+        res.status(403).json({
+          success: false,
+          message:
+            "Your student account is not yet linked to a GR Number. Please contact the school administrator.",
+        });
+        return;
+      }
+      if (id.trim().toLowerCase() !== boundGr.toLowerCase()) {
+        res.status(403).json({
+          success: false,
+          message: "Forbidden: students may only access their own fee ledger.",
+        });
+        return;
+      }
+      const result = await getStudentFeeLedger(boundGr);
+      if (!result.success) {
+        res.status(404).json(result);
+        return;
+      }
+      res.status(200).json(result);
       return;
     }
 

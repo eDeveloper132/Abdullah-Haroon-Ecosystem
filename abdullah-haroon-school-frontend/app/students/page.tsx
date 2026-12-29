@@ -14,8 +14,13 @@ import { PageHeader } from "../../components/common/PageHeader";
 import { StudentDatabaseView } from "../../components/student-upload/StudentDatabaseView";
 import { EditStudentModal } from "../../components/students/EditStudentModal";
 import { StudentLedgerModal } from "../../components/students/StudentLedgerModal";
+import { useAuth } from "../../components/common/AuthProvider";
+import { canMutateStudents } from "../../utils/rbac";
 
 export default function StudentsRecordsPage() {
+  const { user } = useAuth();
+  const canEdit = canMutateStudents(user?.role);
+  const canViewLedger = user?.role === "admin" || user?.role === "cashier" || user?.role === "staff";
   const [students, setStudents] = useState<StudentRecord[]>([]);
   const [total, setTotal] = useState<number>(0);
   const [page, setPage] = useState<number>(1);
@@ -145,20 +150,24 @@ export default function StudentsRecordsPage() {
           { label: "Records" },
         ]}
         actions={
-          <Link
-            href="/students/upload"
-            className="w-full sm:w-auto px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-emerald-600/20 flex items-center justify-center gap-2 cursor-pointer active:scale-95"
-          >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" />
-            </svg>
-            <span>Upload / Add Students</span>
-          </Link>
+          canEdit ? (
+            <Link
+              href="/students/upload"
+              className="w-full sm:w-auto px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-emerald-600/20 flex items-center justify-center gap-2 cursor-pointer active:scale-95"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" />
+              </svg>
+              <span>Upload / Add Students</span>
+            </Link>
+          ) : undefined
         }
       />
 
       {/* Database Table View Component */}
       <StudentDatabaseView
+        readOnly={!canEdit}
+        canViewLedger={canViewLedger}
         students={students}
         total={total}
         page={page}

@@ -15,6 +15,7 @@ export interface IUser extends Document {
   email: string;
   password_hash: string;
   role: UserRole;
+  gr_number: string | null;
   active: boolean;
   email_verified: boolean;
   email_verified_at: Date | null;
@@ -55,6 +56,14 @@ const UserSchema: Schema<IUser> = new Schema(
       enum: ["admin", "staff", "teacher", "cashier", "student"],
       default: "staff",
       index: true,
+    },
+    gr_number: {
+      type: String,
+      trim: true,
+      maxlength: 40,
+      default: null,
+      index: true,
+      sparse: true,
     },
     active: {
       type: Boolean,
