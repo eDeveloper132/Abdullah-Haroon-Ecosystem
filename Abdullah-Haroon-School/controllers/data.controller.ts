@@ -309,6 +309,16 @@ export const getStudentLedgerHandler = async (req: AuthenticatedRequest, res: Re
       return;
     }
 
+    // Defense-in-depth: only Admin, Cashier, and bound Student may view financial fee ledgers
+    const role = req.operator?.role;
+    if (role !== "admin" && role !== "cashier" && role !== "student") {
+      res.status(403).json({
+        success: false,
+        message: "Forbidden: your role is not permitted to view student fee ledgers.",
+      });
+      return;
+    }
+
     // Defense-in-depth: student role can only retrieve their own bound GR number
     if (req.operator?.role === "student") {
       const boundGr = (req.operator.gr_number || "").trim();

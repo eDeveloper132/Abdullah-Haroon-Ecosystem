@@ -181,17 +181,21 @@ export function canAccessProxyEndpoint(
       }
       // Cashiers can read student records, stats, and fee ledgers, but cannot mutate student master data
       if (topSegment === "data" && isRead) {
-        return true;
+        return (
+          cleanSub === "students" ||
+          cleanSub === "stats" ||
+          /^students\/[^/]+\/ledger$/i.test(cleanSub)
+        );
       }
       return false;
 
     case "teacher":
-      // Teachers can mark and view student attendance, and view student roster (read-only, academic fields only)
+      // Teachers can mark and view student attendance, and view student roster/stats ONLY (NO fee ledgers, NO /data/fee/*)
       if (topSegment === "student-attendance") {
         return true;
       }
       if (topSegment === "data" && isRead) {
-        return true;
+        return cleanSub === "students" || cleanSub === "stats";
       }
       return false;
 
@@ -220,11 +224,13 @@ export function canAccessProxyEndpoint(
     }
 
     case "staff":
-      if (
-        topSegment === "data" ||
-        topSegment === "student-attendance" ||
-        topSegment === "attendance"
-      ) {
+      // Staff handles student admissions/lifecycle and dual attendance (NO student fee ledgers, NO /data/fee/* aliases)
+      if (topSegment === "data") {
+        if (/^students\/[^/]+\/ledger$/i.test(cleanSub)) return false;
+        if (/^fee(\/|$)/i.test(cleanSub)) return false;
+        return true;
+      }
+      if (topSegment === "student-attendance" || topSegment === "attendance") {
         return true;
       }
       return false;

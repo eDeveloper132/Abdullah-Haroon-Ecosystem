@@ -10,6 +10,7 @@ import {
   getStudentLedgerHandler,
 } from "../controllers/data.controller.js";
 import { uploadFeeData, getFeeStructures, getFeeStats, deleteFeeStructure } from "../controllers/fee.controller.js";
+import { requireRole } from "../middleware/security.middleware.js";
 
 const router = express.Router();
 
@@ -32,17 +33,21 @@ router.put("/students/:id", updateStudent);
 router.patch("/students/:id/status", toggleStudentStatusHandler);
 router.post("/students/:id/status", toggleStudentStatusHandler);
 
-// Individual Student Fee Ledger
-router.get("/students/:id/ledger", getStudentLedgerHandler);
+// Individual Student Fee Ledger (Admin, Cashier, and bound Student ONLY — strictly blocked for Teacher & Staff)
+router.get(
+  "/students/:id/ledger",
+  requireRole("admin", "cashier", "student"),
+  getStudentLedgerHandler
+);
 
 // Delete student record
 router.delete("/students/:id", deleteStudent);
 router.delete("/:id", deleteStudent);
 
-// Alternative endpoints under /api/data for fee
-router.post("/fee/upload", uploadFeeData);
-router.get("/fee/list", getFeeStructures);
-router.get("/fee/stats", getFeeStats);
-router.delete("/fee/:id", deleteFeeStructure);
+// Legacy fee endpoints under /api/data — strictly match /api/fee separation of duties
+router.post("/fee/upload", requireRole("admin"), uploadFeeData);
+router.get("/fee/list", requireRole("admin", "cashier"), getFeeStructures);
+router.get("/fee/stats", requireRole("admin", "cashier"), getFeeStats);
+router.delete("/fee/:id", requireRole("admin"), deleteFeeStructure);
 
 export default router;

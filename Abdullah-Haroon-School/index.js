@@ -72,13 +72,19 @@ app.use("/api/auth", authRouter);
 app.use("/api", createRateLimiter(300, 60_000));
 app.use("/api", requireApiAuth);
 app.use("/api", ensureDbConnection);
-// Student routes (Admin & Staff full; Cashier & Teacher GET-only; Student GET own bound /:gr/ledger only)
+// Student routes:
+// - Admin: full access
+// - Staff: admissions & lifecycle mutations, NO fee ledgers and NO /api/data/fee/* aliases
+// - Cashier: GET students, stats, and student fee ledgers only (no mutations)
+// - Teacher: GET /students and /stats ONLY (academic fields stripped server-side; NO ledgers, NO /fee/*)
+// - Student: GET own bound /students/:gr/ledger ONLY
 app.use("/api/data", requireActiveOperator, requireRoleByMethod(["admin", "staff", "cashier", "teacher", "student"], ["admin", "staff"], (req) => {
-    if (req.operator?.role === "student") {
+    const role = req.operator?.role;
+    if (role === "student") {
         const match = /^\/students\/([^/]+)\/ledger\/?$/i.exec(req.path);
         if (!match || !match[1])
             return false;
-        const boundGr = (req.operator.gr_number || "").trim();
+        const boundGr = (req.operator?.gr_number || "").trim();
         if (!boundGr)
             return false;
         let requestedGr = "";
@@ -89,6 +95,15 @@ app.use("/api/data", requireActiveOperator, requireRoleByMethod(["admin", "staff
             return false;
         }
         return requestedGr.toLowerCase() === boundGr.toLowerCase();
+    }
+    if (role === "teacher") {
+        return /^\/(students|stats)\/?$/i.test(req.path);
+    }
+    if (role === "staff") {
+        if (/^\/students\/[^/]+\/ledger\/?$/i.test(req.path))
+            return false;
+        if (/^\/fee(\/|$)/i.test(req.path))
+            return false;
     }
     return true;
 }), uploadDataRouter);
