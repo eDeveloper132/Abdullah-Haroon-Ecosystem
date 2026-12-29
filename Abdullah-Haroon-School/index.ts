@@ -10,6 +10,7 @@ import teacherRouter from "./routes/teacher.route.js";
 import attendanceRouter from "./routes/attendance.route.js";
 import studentAttendanceRouter from "./routes/student-attendance.route.js";
 import accountRouter from "./routes/account.route.js";
+import authRouter from "./routes/auth.route.js";
 import {
   securityHeadersMiddleware,
   createRateLimiter,
@@ -77,6 +78,12 @@ app.use(express.urlencoded({ extended: true, limit: "2mb" }));
 app.get("/", (_req: Request, res: Response) => {
   res.json({ status: "ok", service: "abdullah-haroon-school-backend" });
 });
+
+// Account authentication routes (protected server-to-server via BACKEND_API_SECRET + stricter rate limit)
+app.use("/api/auth", createRateLimiter(30, 60_000));
+app.use("/api/auth", requireApiAuth);
+app.use("/api/auth", ensureDbConnection);
+app.use("/api/auth", authRouter);
 
 // Protect all /api/* routes with rate limiting, authentication, and DB connection middleware
 app.use("/api", createRateLimiter(300, 60_000));

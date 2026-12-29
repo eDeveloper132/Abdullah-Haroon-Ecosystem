@@ -99,7 +99,7 @@ export const createRateLimiter = (
 /**
  * Server-to-server / API Authentication middleware.
  * Validates Authorization: Bearer <secret> or X-API-Key: <secret> against
- * process.env.BACKEND_API_SECRET (or fallback process.env.SECRET_CODE).
+ * process.env.BACKEND_API_SECRET.
  * Fails closed with HTTP 503 if no secret is configured.
  */
 export const requireApiAuth = (
@@ -112,11 +112,7 @@ export const requireApiAuth = (
     return;
   }
 
-  const configuredSecret = (
-    process.env.BACKEND_API_SECRET ||
-    process.env.SECRET_CODE ||
-    ""
-  ).trim();
+  const configuredSecret = (process.env.BACKEND_API_SECRET || "").trim();
 
   if (!configuredSecret) {
     res.status(503).json({

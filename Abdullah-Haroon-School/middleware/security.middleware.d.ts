@@ -17,7 +17,7 @@ export declare const createRateLimiter: (maxRequests?: number, windowMs?: number
 /**
  * Server-to-server / API Authentication middleware.
  * Validates Authorization: Bearer <secret> or X-API-Key: <secret> against
- * process.env.BACKEND_API_SECRET (or fallback process.env.SECRET_CODE).
+ * process.env.BACKEND_API_SECRET.
  * Fails closed with HTTP 503 if no secret is configured.
  */
 export declare const requireApiAuth: (req: AuthenticatedRequest, res: Response, next: NextFunction) => void;

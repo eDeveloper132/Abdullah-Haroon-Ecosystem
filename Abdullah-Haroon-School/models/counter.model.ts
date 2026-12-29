@@ -1,4 +1,4 @@
-import mongoose, { Schema, type ClientSession } from "mongoose";
+import mongoose, { Schema, type ClientSession, type Model } from "mongoose";
 
 export interface ICounter {
   _id: string;
@@ -16,8 +16,29 @@ const CounterSchema = new Schema<ICounter>(
   }
 );
 
-export const Counter =
-  mongoose.models.Counter || mongoose.model<ICounter>("Counter", CounterSchema);
+export const Counter: Model<ICounter> =
+  (mongoose.models.Counter as Model<ICounter>) ||
+  mongoose.model<ICounter>("Counter", CounterSchema);
+
+/**
+ * Atomically claim the one-time bootstrap administrator creation lock.
+ * Returns true ONLY for the first caller that creates the lock document.
+ */
+export async function claimBootstrapAdminLock(): Promise<boolean> {
+  const existing = await Counter.findOneAndUpdate(
+    { _id: "AUTH_BOOTSTRAP_ADMIN" },
+    { $setOnInsert: { seq: 1 } },
+    { upsert: true, new: false }
+  ).lean();
+  return existing === null;
+}
+
+/**
+ * Release the bootstrap admin lock if initial admin user creation failed before any user existed.
+ */
+export async function releaseBootstrapAdminLock(): Promise<void> {
+  await Counter.deleteOne({ _id: "AUTH_BOOTSTRAP_ADMIN" });
+}
 
 /**
  * Extract the trailing numeric sequence from formatted IDs like:

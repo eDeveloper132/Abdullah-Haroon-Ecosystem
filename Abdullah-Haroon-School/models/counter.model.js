@@ -6,7 +6,22 @@ const CounterSchema = new Schema({
     collection: "system_counters",
     versionKey: false,
 });
-export const Counter = mongoose.models.Counter || mongoose.model("Counter", CounterSchema);
+export const Counter = mongoose.models.Counter ||
+    mongoose.model("Counter", CounterSchema);
+/**
+ * Atomically claim the one-time bootstrap administrator creation lock.
+ * Returns true ONLY for the first caller that creates the lock document.
+ */
+export async function claimBootstrapAdminLock() {
+    const existing = await Counter.findOneAndUpdate({ _id: "AUTH_BOOTSTRAP_ADMIN" }, { $setOnInsert: { seq: 1 } }, { upsert: true, new: false }).lean();
+    return existing === null;
+}
+/**
+ * Release the bootstrap admin lock if initial admin user creation failed before any user existed.
+ */
+export async function releaseBootstrapAdminLock() {
+    await Counter.deleteOne({ _id: "AUTH_BOOTSTRAP_ADMIN" });
+}
 /**
  * Extract the trailing numeric sequence from formatted IDs like:
  * VCH-202612-001, REC-202612-1042, SAL-202612-015, EXP-202612-003, TCH-024.

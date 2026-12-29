@@ -2,9 +2,8 @@ import { NextResponse } from "next/server";
 import {
   AUTH_COOKIE_NAME,
   SESSION_TTL_SECONDS,
-  constantTimeStringEqual,
   createSignedSessionToken,
-  getSecretCode,
+  getAuthSecret,
 } from "../../../../utils/auth";
 
 // In-memory brute-force limiter (10 failed attempts per IP per 15-minute window)
@@ -18,10 +17,20 @@ function getClientIp(request: Request): string {
   return request.headers.get("x-real-ip")?.trim() || "unknown";
 }
 
+function resolveBackendBaseUrl(): string {
+  return (
+    process.env.BACKEND_URL ||
+    process.env.NEXT_PUBLIC_BACKEND_URL ||
+    ""
+  )
+    .trim()
+    .replace(/\/+$/, "");
+}
+
 export async function POST(request: Request) {
   try {
-    const systemSecret = getSecretCode();
-    if (!systemSecret) {
+    const authSecret = getAuthSecret();
+    if (!authSecret) {
       return NextResponse.json(
         {
           success: false,
@@ -32,8 +41,27 @@ export async function POST(request: Request) {
       );
     }
 
+    const backendBase = resolveBackendBaseUrl();
+    const backendSecret = (process.env.BACKEND_API_SECRET || "").trim();
+    if (!backendBase || !backendSecret) {
+      return NextResponse.json(
+        {
+          success: false,
+          message:
+            "Authentication service is not configured. Contact the IT administrator.",
+        },
+        { status: 503 }
+      );
+    }
+
     const ip = getClientIp(request);
     const now = Date.now();
+    if (failedAttempts.size > 5000) {
+      for (const [key, entry] of failedAttempts.entries()) {
+        if (entry.resetAt <= now) failedAttempts.delete(key);
+      }
+    }
+
     const record = failedAttempts.get(ip);
     if (record && record.resetAt > now && record.count >= MAX_ATTEMPTS) {
       const retrySec = Math.ceil((record.resetAt - now) / 1000);
@@ -47,25 +75,49 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json().catch(() => ({}));
-    const { code } = body;
+    const { email, password } = body;
 
-    if (!code || typeof code !== "string" || !code.trim()) {
+    if (
+      typeof email !== "string" ||
+      !email.trim() ||
+      typeof password !== "string" ||
+      !password
+    ) {
       return NextResponse.json(
-        { success: false, message: "Please provide the access code to proceed." },
+        { success: false, message: "Email and password are required." },
         { status: 400 }
       );
     }
 
-    const isValid = await constantTimeStringEqual(code.trim(), systemSecret);
-    if (!isValid) {
-      const nextCount = record && record.resetAt > now ? record.count + 1 : 1;
-      failedAttempts.set(ip, {
-        count: nextCount,
-        resetAt: record && record.resetAt > now ? record.resetAt : now + WINDOW_MS,
-      });
+    const upstream = await fetch(`${backendBase}/api/auth/login`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${backendSecret}`,
+      },
+      body: JSON.stringify({ email: email.trim(), password }),
+      cache: "no-store",
+    });
+
+    const data = await upstream.json().catch(() => null);
+    if (!upstream.ok || !data?.success || !data.user) {
+      if (upstream.status === 401) {
+        const nextCount = record && record.resetAt > now ? record.count + 1 : 1;
+        failedAttempts.set(ip, {
+          count: nextCount,
+          resetAt: record && record.resetAt > now ? record.resetAt : now + WINDOW_MS,
+        });
+      }
       return NextResponse.json(
-        { success: false, message: "Invalid Access Code. Access denied." },
-        { status: 401 }
+        {
+          success: false,
+          message:
+            data?.message ||
+            (upstream.status >= 500
+              ? "Authentication service is temporarily unavailable."
+              : "Invalid email or password."),
+        },
+        { status: upstream.status >= 400 ? upstream.status : 502 }
       );
     }
 
@@ -73,14 +125,18 @@ export async function POST(request: Request) {
     failedAttempts.delete(ip);
 
     const token = await createSignedSessionToken(
-      systemSecret,
-      { id: "SYSTEM-PORTAL", name: "Portal Administrator" },
+      authSecret,
+      {
+        id: String(data.user.id),
+        name: String(data.user.name),
+        role: data.user.role === "admin" ? "admin" : "staff",
+      },
       SESSION_TTL_SECONDS
     );
 
     const response = NextResponse.json({
       success: true,
-      message: "Access granted. Welcome to Lady Nusrat Haroon School Ecosystem.",
+      message: "Access granted. Welcome to Lady Nusrat Haroon School Portal.",
     });
 
     response.cookies.set(AUTH_COOKIE_NAME, token, {

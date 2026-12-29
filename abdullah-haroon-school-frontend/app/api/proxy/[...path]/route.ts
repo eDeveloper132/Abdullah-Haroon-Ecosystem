@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import {
   AUTH_COOKIE_NAME,
-  getSecretCode,
+  getAuthSecret,
   verifySignedSessionToken,
 } from "../../../../utils/auth";
 
@@ -28,7 +28,6 @@ function resolveBackendBaseUrl(): string {
 function resolveBackendAuthSecret(): string {
   return (
     process.env.BACKEND_API_SECRET ||
-    process.env.SECRET_CODE ||
     ""
   ).trim();
 }
@@ -37,9 +36,9 @@ async function handleProxy(
   request: NextRequest,
   context: { params: Promise<{ path: string[] }> }
 ): Promise<NextResponse> {
-  const secretCode = getSecretCode();
+  const authSecret = getAuthSecret();
   const sessionToken = request.cookies.get(AUTH_COOKIE_NAME)?.value;
-  const session = await verifySignedSessionToken(sessionToken, secretCode);
+  const session = await verifySignedSessionToken(sessionToken, authSecret);
 
   if (!session) {
     return NextResponse.json(
@@ -100,6 +99,7 @@ async function handleProxy(
     Authorization: `Bearer ${backendSecret}`,
     "X-Operator-Id": session.sub,
     "X-Operator-Name": session.name,
+    "X-Operator-Role": session.role || "staff",
   };
 
   const contentType = request.headers.get("content-type");

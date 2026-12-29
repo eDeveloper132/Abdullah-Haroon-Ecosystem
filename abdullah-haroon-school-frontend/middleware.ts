@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import {
   AUTH_COOKIE_NAME,
-  getSecretCode,
+  getAuthSecret,
   sanitizeRedirectPath,
   verifySignedSessionToken,
 } from "./utils/auth";
@@ -10,10 +10,10 @@ import {
 export async function middleware(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
 
-  const secretCode = getSecretCode();
+  const authSecret = getAuthSecret();
   const sessionToken = request.cookies.get(AUTH_COOKIE_NAME)?.value;
-  const session = secretCode
-    ? await verifySignedSessionToken(sessionToken, secretCode)
+  const session = authSecret
+    ? await verifySignedSessionToken(sessionToken, authSecret)
     : null;
   const isAuthenticated = session !== null;
 

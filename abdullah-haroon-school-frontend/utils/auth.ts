@@ -1,7 +1,7 @@
 /**
  * Authentication and Session Management Utilities
  * Uses Web Crypto API (compatible with both Edge middleware and Node.js route handlers).
- * - Zero hardcoded fallback secrets (fails closed when SECRET_CODE is missing).
+ * - Zero hardcoded fallback secrets (fails closed when AUTH_SECRET is missing).
  * - HMAC-SHA256 signed expiring session tokens with random jti nonce.
  * - Constant-time signature & secret comparisons.
  */
@@ -12,17 +12,22 @@ export const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
 export interface SessionPayload {
   sub: string;
   name: string;
+  role?: "admin" | "staff";
   jti: string;
   iat: number;
   exp: number;
 }
 
 /**
- * Retrieves SECRET_CODE from environment variables.
+ * Retrieves AUTH_SECRET from environment variables.
  * Never falls back to a hardcoded password.
  */
-export function getSecretCode(): string {
-  return (process.env.SECRET_CODE || "").trim();
+export function getAuthSecret(): string {
+  return (
+    process.env.AUTH_SECRET ||
+    process.env.SESSION_SECRET ||
+    ""
+  ).trim();
 }
 
 function toBase64Url(bytes: Uint8Array): string {
@@ -93,19 +98,20 @@ async function signPayload(encodedPayload: string, secret: string): Promise<Uint
  * Creates an HMAC-SHA256 signed expiring session token with a unique jti nonce.
  */
 export async function createSignedSessionToken(
-  secretCode: string,
-  operator: { id?: string; name?: string } = {},
+  authSecret: string,
+  operator: { id?: string; name?: string; role?: "admin" | "staff" } = {},
   ttlSeconds: number = SESSION_TTL_SECONDS
 ): Promise<string> {
-  const secret = (secretCode || "").trim();
+  const secret = (authSecret || "").trim();
   if (!secret) {
-    throw new Error("SECRET_CODE is not configured.");
+    throw new Error("AUTH_SECRET is not configured.");
   }
 
   const now = Math.floor(Date.now() / 1000);
   const payload: SessionPayload = {
     sub: operator.id || "SYSTEM-PORTAL",
     name: operator.name || "Portal Administrator",
+    role: operator.role === "admin" ? "admin" : "staff",
     jti: crypto.randomUUID(),
     iat: now,
     exp: now + ttlSeconds,
@@ -124,10 +130,10 @@ export async function createSignedSessionToken(
  */
 export async function verifySignedSessionToken(
   token: string | undefined | null,
-  secretCode?: string
+  authSecret?: string
 ): Promise<SessionPayload | null> {
   if (!token || typeof token !== "string") return null;
-  const secret = (secretCode ?? getSecretCode()).trim();
+  const secret = (authSecret ?? getAuthSecret()).trim();
   if (!secret) return null;
 
   const parts = token.split(".");
