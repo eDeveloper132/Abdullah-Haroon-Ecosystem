@@ -9,6 +9,7 @@ import {
   updateUserAccessHandler,
 } from "../controllers/auth.controller.js";
 import {
+  createActiveOperatorGuard,
   requireActiveOperator,
   requireRole,
 } from "../middleware/security.middleware.js";
@@ -19,7 +20,11 @@ router.post("/signup", signupHandler);
 router.post("/login", loginHandler);
 router.post("/verify-email", verifyEmailOtpHandler);
 router.post("/resend-verification", resendVerificationHandler);
-router.get("/session", getSessionStatusHandler);
+router.get(
+  "/session",
+  createActiveOperatorGuard({ requireRoleHeader: false }),
+  getSessionStatusHandler
+);
 router.get("/users", requireActiveOperator, requireRole("admin"), listUsersHandler);
 router.patch("/users/:id", requireActiveOperator, requireRole("admin"), updateUserAccessHandler);
 

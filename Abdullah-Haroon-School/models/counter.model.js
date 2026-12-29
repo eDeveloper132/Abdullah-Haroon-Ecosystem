@@ -23,6 +23,13 @@ export async function releaseBootstrapAdminLock() {
     await Counter.deleteOne({ _id: "AUTH_BOOTSTRAP_ADMIN" });
 }
 /**
+ * Acquire a serialized transaction write-lock on the admin-access invariant document.
+ * Prevents snapshot-isolation write-skew when two administrators attempt concurrent demotions.
+ */
+export async function acquireAdminAccessGuardLock(session) {
+    await Counter.findOneAndUpdate({ _id: "AUTH_ADMIN_ACCESS_GUARD" }, { $inc: { seq: 1 } }, { upsert: true, new: true, ...(session ? { session } : {}) });
+}
+/**
  * Extract the trailing numeric sequence from formatted IDs like:
  * VCH-202612-001, REC-202612-1042, SAL-202612-015, EXP-202612-003, TCH-024.
  */

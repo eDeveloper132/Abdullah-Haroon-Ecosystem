@@ -135,72 +135,85 @@ export const requireApiAuth = (req, res, next) => {
     next();
 };
 /**
- * Revalidates the operator against MongoDB on every protected request.
- * - Fails closed with HTTP 403 when X-Operator-Role is missing.
- * - Rejects deleted, inactive, or unverified accounts immediately (no stale 7-day sessions).
- * - Replaces req.operator role/name/gr_number with authoritative database values.
+ * Factory for live MongoDB operator revalidation middleware.
+ * - When `requireRoleHeader` is true (default for all protected routes), fails closed with HTTP 403
+ *   when X-Operator-Role is missing.
+ * - Rejects deleted, inactive, or unverified accounts immediately (eliminates stale 7-day sessions).
+ * - Replaces req.operator role/name/email/gr_number with authoritative database values.
  */
-export const requireActiveOperator = async (req, res, next) => {
-    if (req.method === "OPTIONS") {
-        next();
-        return;
-    }
-    if (!req.operator?.role) {
-        res.status(403).json({
-            success: false,
-            message: "Forbidden: operator role header is required.",
-        });
-        return;
-    }
-    const operatorId = (req.operator.id || "").trim();
-    if (!operatorId || !mongoose.Types.ObjectId.isValid(operatorId)) {
-        res.status(401).json({
-            success: false,
-            message: "Unauthorized: valid operator identity is required.",
-        });
-        return;
-    }
-    try {
-        const dbUser = await User.findById(operatorId)
-            .select("name role active email_verified gr_number")
-            .lean();
-        if (!dbUser) {
+export const createActiveOperatorGuard = (options = {}) => {
+    const requireRoleHeader = options.requireRoleHeader !== false;
+    return async (req, res, next) => {
+        if (req.method === "OPTIONS") {
+            next();
+            return;
+        }
+        if (requireRoleHeader && !req.operator?.role) {
+            res.status(403).json({
+                success: false,
+                message: "Forbidden: operator role header is required.",
+            });
+            return;
+        }
+        const operatorId = (req.operator?.id || "").trim();
+        if (!operatorId || !mongoose.Types.ObjectId.isValid(operatorId)) {
             res.status(401).json({
                 success: false,
+                valid: false,
                 code: "SESSION_INVALID",
-                message: "Unauthorized: user account no longer exists.",
+                message: "Unauthorized: valid operator identity is required.",
             });
             return;
         }
-        if (dbUser.email_verified !== true) {
-            res.status(403).json({
-                success: false,
-                code: "EMAIL_NOT_VERIFIED",
-                message: "Forbidden: email verification is required.",
-            });
-            return;
+        try {
+            const dbUser = await User.findById(operatorId)
+                .select("name email role active email_verified gr_number")
+                .lean();
+            if (!dbUser) {
+                res.status(401).json({
+                    success: false,
+                    valid: false,
+                    code: "SESSION_INVALID",
+                    message: "Unauthorized: user account no longer exists.",
+                });
+                return;
+            }
+            if (dbUser.email_verified !== true) {
+                res.status(403).json({
+                    success: false,
+                    valid: false,
+                    code: "EMAIL_NOT_VERIFIED",
+                    message: "Forbidden: email verification is required.",
+                });
+                return;
+            }
+            if (!dbUser.active) {
+                res.status(403).json({
+                    success: false,
+                    valid: false,
+                    code: "ACCOUNT_INACTIVE",
+                    message: "Forbidden: account is inactive or deactivated.",
+                });
+                return;
+            }
+            // Authoritative database state overrides any stale cookie/header role
+            req.operator = {
+                id: String(dbUser._id),
+                name: dbUser.name,
+                email: dbUser.email,
+                role: dbUser.role,
+                gr_number: dbUser.gr_number ?? null,
+            };
+            next();
         }
-        if (!dbUser.active) {
-            res.status(403).json({
-                success: false,
-                code: "ACCOUNT_INACTIVE",
-                message: "Forbidden: account is inactive or deactivated.",
-            });
-            return;
+        catch (err) {
+            next(err);
         }
-        // Authoritative database state overrides any stale cookie/header role
-        req.operator = {
-            id: String(dbUser._id),
-            name: dbUser.name,
-            role: dbUser.role,
-            gr_number: dbUser.gr_number ?? null,
-        };
-        next();
-    }
-    catch (err) {
-        next(err);
-    }
+    };
 };
+export const requireActiveOperator = createActiveOperatorGuard({
+    requireRoleHeader: true,
+});
 /**
  * Role-based access guard middleware (defense in depth behind Next.js BFF proxy).
  */

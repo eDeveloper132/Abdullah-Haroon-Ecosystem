@@ -14,6 +14,11 @@ export declare function claimBootstrapAdminLock(): Promise<boolean>;
  */
 export declare function releaseBootstrapAdminLock(): Promise<void>;
 /**
+ * Acquire a serialized transaction write-lock on the admin-access invariant document.
+ * Prevents snapshot-isolation write-skew when two administrators attempt concurrent demotions.
+ */
+export declare function acquireAdminAccessGuardLock(session?: ClientSession): Promise<void>;
+/**
  * Extract the trailing numeric sequence from formatted IDs like:
  * VCH-202612-001, REC-202612-1042, SAL-202612-015, EXP-202612-003, TCH-024.
  */

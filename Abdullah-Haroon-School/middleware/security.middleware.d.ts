@@ -3,6 +3,7 @@ export type OperatorRole = "admin" | "staff" | "teacher" | "cashier" | "student"
 export interface AuthenticatedOperator {
     id: string;
     name: string;
+    email?: string;
     role: OperatorRole | null;
     gr_number?: string | null;
 }
@@ -25,11 +26,15 @@ export declare const createRateLimiter: (maxRequests?: number, windowMs?: number
  */
 export declare const requireApiAuth: (req: AuthenticatedRequest, res: Response, next: NextFunction) => void;
 /**
- * Revalidates the operator against MongoDB on every protected request.
- * - Fails closed with HTTP 403 when X-Operator-Role is missing.
- * - Rejects deleted, inactive, or unverified accounts immediately (no stale 7-day sessions).
- * - Replaces req.operator role/name/gr_number with authoritative database values.
+ * Factory for live MongoDB operator revalidation middleware.
+ * - When `requireRoleHeader` is true (default for all protected routes), fails closed with HTTP 403
+ *   when X-Operator-Role is missing.
+ * - Rejects deleted, inactive, or unverified accounts immediately (eliminates stale 7-day sessions).
+ * - Replaces req.operator role/name/email/gr_number with authoritative database values.
  */
+export declare const createActiveOperatorGuard: (options?: {
+    requireRoleHeader?: boolean;
+}) => (req: AuthenticatedRequest, res: Response, next: NextFunction) => Promise<void>;
 export declare const requireActiveOperator: (req: AuthenticatedRequest, res: Response, next: NextFunction) => Promise<void>;
 /**
  * Role-based access guard middleware (defense in depth behind Next.js BFF proxy).

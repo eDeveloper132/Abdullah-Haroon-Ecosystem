@@ -82,7 +82,13 @@ export default function AdminUsersPage() {
           ...prev,
           [targetId]: data.user.gr_number || "",
         }));
-        setFeedback({ type: "success", text: `Updated ${data.user.email} successfully.` });
+        const boundSuffix = data.boundStudent
+          ? ` — linked to GR #${data.boundStudent.gr_number} (${data.boundStudent.student_name}, ${data.boundStudent.class_name})`
+          : "";
+        setFeedback({
+          type: "success",
+          text: `Updated ${data.user.email} successfully${boundSuffix}.`,
+        });
       } else {
         setFeedback({ type: "error", text: data.message || "Update failed." });
       }

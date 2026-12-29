@@ -7,6 +7,7 @@ export interface IUser extends Document {
     password_hash: string;
     role: UserRole;
     gr_number: string | null;
+    gr_number_normalized: string | null;
     active: boolean;
     email_verified: boolean;
     email_verified_at: Date | null;
@@ -19,6 +20,7 @@ export interface IUser extends Document {
     createdAt: Date;
     updatedAt: Date;
 }
+export declare function normalizeGrNumber(value: unknown): string | null;
 export declare const User: Model<IUser>;
 export default User;
 //# sourceMappingURL=user.model.d.ts.map

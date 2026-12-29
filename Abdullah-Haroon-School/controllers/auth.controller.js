@@ -1,8 +1,9 @@
 import crypto from "node:crypto";
 import bcrypt from "bcrypt";
 import mongoose from "mongoose";
-import User, { VALID_USER_ROLES } from "../models/user.model.js";
-import { claimBootstrapAdminLock, releaseBootstrapAdminLock, } from "../models/counter.model.js";
+import User, { VALID_USER_ROLES, normalizeGrNumber, } from "../models/user.model.js";
+import Student from "../models/student.model.js";
+import { acquireAdminAccessGuardLock, claimBootstrapAdminLock, releaseBootstrapAdminLock, } from "../models/counter.model.js";
 import { recordAuditEvent } from "../services/audit.service.js";
 import { sendVerificationEmail } from "../services/email.service.js";
 // Precomputed dummy bcrypt hash (cost 12) used to keep invalid-email login timing consistent
@@ -663,8 +664,8 @@ export const resendVerificationHandler = async (req, res) => {
 };
 export const getSessionStatusHandler = async (req, res) => {
     try {
-        const operatorId = (req.operator?.id || "").trim();
-        if (!operatorId || !mongoose.Types.ObjectId.isValid(operatorId)) {
+        // Validated authoritatively against MongoDB by createActiveOperatorGuard({ requireRoleHeader: false })
+        if (!req.operator?.id || !req.operator.role) {
             return res.status(401).json({
                 success: false,
                 valid: false,
@@ -672,37 +673,18 @@ export const getSessionStatusHandler = async (req, res) => {
                 message: "Invalid session identity.",
             });
         }
-        const user = await User.findById(operatorId)
-            .select("name email role gr_number active email_verified email_verified_at last_login_at createdAt")
-            .lean();
-        if (!user) {
-            return res.status(401).json({
-                success: false,
-                valid: false,
-                code: "SESSION_INVALID",
-                message: "Account no longer exists.",
-            });
-        }
-        if (user.email_verified !== true) {
-            return res.status(403).json({
-                success: false,
-                valid: false,
-                code: "EMAIL_NOT_VERIFIED",
-                message: "Email verification is required.",
-            });
-        }
-        if (!user.active) {
-            return res.status(403).json({
-                success: false,
-                valid: false,
-                code: "ACCOUNT_INACTIVE",
-                message: "Account is inactive or deactivated.",
-            });
-        }
         return res.status(200).json({
             success: true,
             valid: true,
-            user: publicUser(user),
+            user: {
+                id: req.operator.id,
+                name: req.operator.name,
+                email: req.operator.email || "",
+                role: req.operator.role,
+                gr_number: req.operator.gr_number ?? null,
+                active: true,
+                email_verified: true,
+            },
         });
     }
     catch (error) {
@@ -737,6 +719,20 @@ export const listUsersHandler = async (req, res) => {
         });
     }
 };
+class AdminTxAbortError extends Error {
+    status;
+    constructor(status, message) {
+        super(message);
+        this.status = status;
+    }
+}
+function isUnsupportedTransactionError(err) {
+    const code = err?.code;
+    const msg = String(err?.message || "");
+    return (code === 20 ||
+        msg.includes("Transaction numbers are only allowed on a replica set") ||
+        msg.includes("replica set member or mongos"));
+}
 export const updateUserAccessHandler = async (req, res) => {
     try {
         const auth = await requireActiveAdmin(req);
@@ -746,12 +742,6 @@ export const updateUserAccessHandler = async (req, res) => {
         const targetId = String(req.params.id || "").trim();
         if (!mongoose.Types.ObjectId.isValid(targetId)) {
             return res.status(400).json({ success: false, message: "Invalid user ID." });
-        }
-        const target = await User.findById(targetId)
-            .select("name email role gr_number active email_verified")
-            .lean();
-        if (!target) {
-            return res.status(404).json({ success: false, message: "User account not found." });
         }
         const updates = {};
         if (typeof req.body?.active === "boolean") {
@@ -765,10 +755,12 @@ export const updateUserAccessHandler = async (req, res) => {
             updates.email_verified = req.body.email_verified;
             updates.email_verified_at = req.body.email_verified ? new Date() : null;
         }
+        let boundStudent = null;
         if (req.body && Object.prototype.hasOwnProperty.call(req.body, "gr_number")) {
             const rawGr = req.body.gr_number;
             if (rawGr === null || (typeof rawGr === "string" && rawGr.trim() === "")) {
                 updates.gr_number = null;
+                updates.gr_number_normalized = null;
             }
             else if (typeof rawGr === "string") {
                 const cleanedGr = rawGr.trim();
@@ -778,9 +770,34 @@ export const updateUserAccessHandler = async (req, res) => {
                         message: "Invalid GR Number format.",
                     });
                 }
+                // Verify the GR Number corresponds to a real official student record
+                const escapedGr = cleanedGr.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+                const matchedStudent = await Student.findOne({
+                    gr_number: { $regex: new RegExp(`^${escapedGr}$`, "i") },
+                })
+                    .select("gr_number student_name class_name status")
+                    .lean();
+                if (!matchedStudent) {
+                    return res.status(404).json({
+                        success: false,
+                        message: `No official student record found with GR Number "${cleanedGr}".`,
+                    });
+                }
+                const canonicalGr = String(matchedStudent.gr_number).trim();
+                const normalizedGr = normalizeGrNumber(canonicalGr);
+                if (!normalizedGr) {
+                    return res.status(400).json({
+                        success: false,
+                        message: "Invalid student GR Number.",
+                    });
+                }
+                // Application-level uniqueness pre-check (backed by DB unique partial index on gr_number_normalized)
                 const existingOwner = await User.findOne({
-                    _id: { $ne: target._id },
-                    gr_number: { $regex: new RegExp(`^${cleanedGr.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i") },
+                    _id: { $ne: targetId },
+                    $or: [
+                        { gr_number_normalized: normalizedGr },
+                        { gr_number: { $regex: new RegExp(`^${escapedGr}$`, "i") } },
+                    ],
                 })
                     .select("_id email")
                     .lean();
@@ -790,7 +807,14 @@ export const updateUserAccessHandler = async (req, res) => {
                         message: "This GR Number is already linked to another user account.",
                     });
                 }
-                updates.gr_number = cleanedGr;
+                updates.gr_number = canonicalGr;
+                updates.gr_number_normalized = normalizedGr;
+                boundStudent = {
+                    gr_number: canonicalGr,
+                    student_name: matchedStudent.student_name,
+                    class_name: matchedStudent.class_name,
+                    status: matchedStudent.status,
+                };
             }
             else {
                 return res.status(400).json({
@@ -798,16 +822,6 @@ export const updateUserAccessHandler = async (req, res) => {
                     message: "GR Number must be a string or null.",
                 });
             }
-        }
-        const effectiveRole = updates.role ?? target.role;
-        if (updates.gr_number && effectiveRole !== "student") {
-            return res.status(400).json({
-                success: false,
-                message: "GR Number can only be linked to accounts with the Student role.",
-            });
-        }
-        if (updates.role && updates.role !== "student" && target.gr_number) {
-            updates.gr_number = null;
         }
         if (Object.keys(updates).length === 0) {
             return res.status(400).json({
@@ -824,49 +838,100 @@ export const updateUserAccessHandler = async (req, res) => {
                 message: "Administrators cannot deactivate, unverify, or demote their own account.",
             });
         }
-        // Protect the final active, verified administrator from lockout
-        const wasActiveVerifiedAdmin = target.role === "admin" &&
-            target.active === true &&
-            target.email_verified === true;
-        const nextRole = updates.role ?? target.role;
-        const nextActive = updates.active ?? target.active;
-        const nextVerified = updates.email_verified ?? target.email_verified;
-        const willBeActiveVerifiedAdmin = nextRole === "admin" && nextActive === true && nextVerified === true;
-        if (wasActiveVerifiedAdmin && !willBeActiveVerifiedAdmin) {
-            const otherActiveAdmins = await User.countDocuments({
-                _id: { $ne: target._id },
-                role: "admin",
-                active: true,
-                email_verified: true,
-            });
-            if (otherActiveAdmins < 1) {
-                return res.status(400).json({
-                    success: false,
-                    message: "Cannot demote, deactivate, or unverify the last active verified administrator.",
+        const executeUpdate = async (txSession) => {
+            if (txSession) {
+                // Serialize concurrent administrator access mutations to eliminate snapshot write-skew
+                await acquireAdminAccessGuardLock(txSession);
+            }
+            const targetQuery = User.findById(targetId).select("name email role gr_number gr_number_normalized active email_verified");
+            if (txSession)
+                targetQuery.session(txSession);
+            const target = await targetQuery.lean();
+            if (!target) {
+                throw new AdminTxAbortError(404, "User account not found.");
+            }
+            const effectiveRole = updates.role ?? target.role;
+            if (updates.gr_number && effectiveRole !== "student") {
+                throw new AdminTxAbortError(400, "GR Number can only be linked to accounts with the Student role.");
+            }
+            const finalUpdates = { ...updates };
+            if (updates.role && updates.role !== "student" && (target.gr_number || target.gr_number_normalized)) {
+                finalUpdates.gr_number = null;
+                finalUpdates.gr_number_normalized = null;
+            }
+            // Enforce final active, verified administrator invariant
+            const wasActiveVerifiedAdmin = target.role === "admin" &&
+                target.active === true &&
+                target.email_verified === true;
+            const nextRole = finalUpdates.role ?? target.role;
+            const nextActive = finalUpdates.active ?? target.active;
+            const nextVerified = finalUpdates.email_verified ?? target.email_verified;
+            const willBeActiveVerifiedAdmin = nextRole === "admin" && nextActive === true && nextVerified === true;
+            if (wasActiveVerifiedAdmin && !willBeActiveVerifiedAdmin) {
+                const countQuery = User.countDocuments({
+                    _id: { $ne: target._id },
+                    role: "admin",
+                    active: true,
+                    email_verified: true,
                 });
+                if (txSession)
+                    countQuery.session(txSession);
+                const otherActiveAdmins = await countQuery;
+                if (otherActiveAdmins < 1) {
+                    throw new AdminTxAbortError(400, "Cannot demote, deactivate, or unverify the last active verified administrator.");
+                }
+            }
+            const updated = await User.findByIdAndUpdate(targetId, { $set: finalUpdates }, { returnDocument: "after", ...(txSession ? { session: txSession } : {}) })
+                .select("name email role gr_number active email_verified email_verified_at last_login_at createdAt")
+                .lean();
+            if (!updated) {
+                throw new AdminTxAbortError(404, "User account not found.");
+            }
+            // Post-update invariant check inside transaction (and rollback safety if non-tx standalone fallback)
+            if (wasActiveVerifiedAdmin && !willBeActiveVerifiedAdmin) {
+                const verifyQuery = User.countDocuments({
+                    role: "admin",
+                    active: true,
+                    email_verified: true,
+                });
+                if (txSession)
+                    verifyQuery.session(txSession);
+                const remainingAdmins = await verifyQuery;
+                if (remainingAdmins < 1) {
+                    if (!txSession) {
+                        await User.updateOne({ _id: target._id }, { $set: { role: "admin", active: true, email_verified: true } }).catch(() => { });
+                    }
+                    throw new AdminTxAbortError(409, "Operation aborted to prevent leaving the system without an active verified administrator.");
+                }
+            }
+            return { updated, finalUpdates };
+        };
+        let result = null;
+        const txSession = await mongoose.startSession();
+        try {
+            await txSession.withTransaction(async () => {
+                result = await executeUpdate(txSession);
+            });
+        }
+        catch (txErr) {
+            if (isUnsupportedTransactionError(txErr)) {
+                // Standalone MongoDB fallback (local dev without replica set)
+                result = await executeUpdate(undefined);
+            }
+            else {
+                throw txErr;
             }
         }
-        const updated = await User.findByIdAndUpdate(targetId, { $set: updates }, { returnDocument: "after" })
-            .select("name email role gr_number active email_verified email_verified_at last_login_at createdAt")
-            .lean();
-        if (!updated) {
-            return res.status(404).json({ success: false, message: "User account not found." });
+        finally {
+            await txSession.endSession();
         }
-        // Race-condition safety guard: ensure at least one active verified admin still exists
-        if (wasActiveVerifiedAdmin && !willBeActiveVerifiedAdmin) {
-            const remainingAdmins = await User.countDocuments({
-                role: "admin",
-                active: true,
-                email_verified: true,
+        if (!result) {
+            return res.status(500).json({
+                success: false,
+                message: "Unable to update user account.",
             });
-            if (remainingAdmins < 1) {
-                await User.updateOne({ _id: target._id }, { $set: { role: "admin", active: true, email_verified: true } }).catch(() => { });
-                return res.status(409).json({
-                    success: false,
-                    message: "Operation rolled back to prevent leaving the system without an active verified administrator.",
-                });
-            }
         }
+        const { updated, finalUpdates } = result;
         recordAuditEvent({
             action: "USER_ACCESS_UPDATED",
             action_category: "Security",
@@ -876,15 +941,32 @@ export const updateUserAccessHandler = async (req, res) => {
             operator_name: auth.admin.name,
             description: `Administrator ${auth.admin.name} updated access for ${updated.name} (${updated.email}): active=${updated.active}, role=${updated.role}, email_verified=${updated.email_verified}, gr_number=${updated.gr_number ?? "none"}.`,
             severity: "Info",
-            details: { targetEmail: updated.email, updates },
+            details: {
+                targetEmail: updated.email,
+                updates: finalUpdates,
+                ...(boundStudent ? { boundStudent } : {}),
+            },
         }).catch(() => { });
         return res.status(200).json({
             success: true,
             message: "User account updated.",
             user: publicUser(updated),
+            ...(boundStudent ? { boundStudent } : {}),
         });
     }
     catch (error) {
+        if (error instanceof AdminTxAbortError) {
+            return res.status(error.status).json({
+                success: false,
+                message: error.message,
+            });
+        }
+        if (error?.code === 11000) {
+            return res.status(409).json({
+                success: false,
+                message: "This GR Number is already linked to another user account.",
+            });
+        }
         console.error("Update user access error:", error);
         return res.status(500).json({
             success: false,

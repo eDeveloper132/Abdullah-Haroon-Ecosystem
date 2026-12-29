@@ -47,6 +47,8 @@ const UserSchema = new mongoose.Schema(
       enum: ["admin", "staff", "teacher", "cashier", "student"],
       default: "staff",
     },
+    gr_number: { type: String, trim: true, maxlength: 40, default: null },
+    gr_number_normalized: { type: String, lowercase: true, trim: true, maxlength: 40, default: null },
     active: { type: Boolean, default: true },
     email_verified: { type: Boolean, default: false },
     email_verified_at: { type: Date, default: null },
@@ -57,7 +59,7 @@ const UserSchema = new mongoose.Schema(
     email_otp_last_sent_at: { type: Date, default: null, select: false },
     last_login_at: { type: Date, default: null },
   },
-  { timestamps: true, collection: "school_users" }
+  { timestamps: true, collection: "school_users", autoIndex: !verifyOnly }
 );
 
 const CounterSchema = new mongoose.Schema(
@@ -65,10 +67,27 @@ const CounterSchema = new mongoose.Schema(
   { collection: "system_counters", versionKey: false }
 );
 
+const StudentReadSchema = new mongoose.Schema(
+  { gr_number: String, student_name: String, class_name: String, status: String },
+  { collection: "students", strict: false }
+);
+
+UserSchema.index(
+  { gr_number_normalized: 1 },
+  {
+    unique: true,
+    name: "uniq_school_users_gr_number_normalized",
+    partialFilterExpression: {
+      gr_number_normalized: { $type: "string", $gt: "" },
+    },
+  }
+);
+
 async function main() {
   await mongoose.connect(uri, { serverSelectionTimeoutMS: 10000 });
   const User = mongoose.models.User || mongoose.model("User", UserSchema);
   const Counter = mongoose.models.Counter || mongoose.model("Counter", CounterSchema);
+  const Student = mongoose.models.StudentRead || mongoose.model("StudentRead", StudentReadSchema);
 
   if (!verifyOnly) {
     const now = new Date();
@@ -161,21 +180,71 @@ async function main() {
 
   // Read-only verification summary (never exposes password hashes or OTP secrets)
   const users = await User.find()
-    .select("name email role active email_verified")
+    .select("name email role gr_number gr_number_normalized active email_verified")
     .sort({ role: 1, email: 1 })
     .lean();
   const bootstrapLock = await Counter.findById("AUTH_BOOTSTRAP_ADMIN").lean();
+  const indexes = await User.collection.indexes().catch(() => []);
+  const hasUniqueGrIndex = indexes.some(
+    (idx) =>
+      idx.name === "uniq_school_users_gr_number_normalized" ||
+      (idx.unique === true && idx.key && idx.key.gr_number_normalized === 1)
+  );
+
+  // Check for duplicate or orphaned GR bindings (read-only)
+  const seenGr = new Map();
+  const duplicateGrs = [];
+  const invalidGrBindings = [];
+  const unboundStudents = [];
+
+  for (const u of users) {
+    const gr = typeof u.gr_number === "string" && u.gr_number.trim() ? u.gr_number.trim() : null;
+    if (u.role === "student" && !gr) {
+      unboundStudents.push(u.email);
+    }
+    if (gr) {
+      const norm = gr.toLowerCase();
+      if (seenGr.has(norm)) {
+        duplicateGrs.push(`${gr} (${seenGr.get(norm)} & ${u.email})`);
+      } else {
+        seenGr.set(norm, u.email);
+      }
+      const escaped = gr.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const studentExists = await Student.findOne({
+        gr_number: { $regex: new RegExp(`^${escaped}$`, "i") },
+      })
+        .select("_id gr_number status")
+        .lean();
+      if (!studentExists) {
+        invalidGrBindings.push(`${u.email} -> ${gr}`);
+      }
+    }
+  }
 
   console.log(`Mode: ${verifyOnly ? "VERIFY-ONLY (read-only)" : "APPLY"}`);
   console.log(`AUTH_BOOTSTRAP_ADMIN lock present: ${Boolean(bootstrapLock)}`);
+  console.log(`Unique GR partial index present: ${hasUniqueGrIndex}`);
   console.log(`Total school_users: ${users.length}`);
   for (const u of users) {
+    const grLabel = u.gr_number ? u.gr_number : "null";
     console.log(
-      `- ${u.email} | role=${u.role} | active=${u.active} | email_verified=${u.email_verified === true}`
+      `- ${u.email} | role=${u.role} | active=${u.active} | email_verified=${u.email_verified === true} | gr_number=${grLabel}`
     );
+  }
+  console.log(`Duplicate GR bindings: ${duplicateGrs.length}`);
+  if (duplicateGrs.length > 0) console.warn(`  ! ${duplicateGrs.join(", ")}`);
+  console.log(`Nonexistent/orphaned GR bindings: ${invalidGrBindings.length}`);
+  if (invalidGrBindings.length > 0) console.warn(`  ! ${invalidGrBindings.join(", ")}`);
+  console.log(`Unbound student accounts: ${unboundStudents.length}`);
+  if (unboundStudents.length > 0) {
+    console.log(`  (Manual admin binding required in /admin/users: ${unboundStudents.join(", ")})`);
   }
 
   await mongoose.disconnect();
+
+  if (duplicateGrs.length > 0 || invalidGrBindings.length > 0) {
+    process.exit(1);
+  }
 }
 
 main().catch((err) => {

@@ -16,6 +16,7 @@ export interface IUser extends Document {
   password_hash: string;
   role: UserRole;
   gr_number: string | null;
+  gr_number_normalized: string | null;
   active: boolean;
   email_verified: boolean;
   email_verified_at: Date | null;
@@ -27,6 +28,12 @@ export interface IUser extends Document {
   last_login_at: Date | null;
   createdAt: Date;
   updatedAt: Date;
+}
+
+export function normalizeGrNumber(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const cleaned = value.trim();
+  return cleaned ? cleaned.toLowerCase() : null;
 }
 
 const UserSchema: Schema<IUser> = new Schema(
@@ -62,8 +69,13 @@ const UserSchema: Schema<IUser> = new Schema(
       trim: true,
       maxlength: 40,
       default: null,
-      index: true,
-      sparse: true,
+    },
+    gr_number_normalized: {
+      type: String,
+      lowercase: true,
+      trim: true,
+      maxlength: 40,
+      default: null,
     },
     active: {
       type: Boolean,
@@ -114,6 +126,27 @@ const UserSchema: Schema<IUser> = new Schema(
     collection: "school_users",
   }
 );
+
+// Database-level case-insensitive uniqueness for bound student GR numbers.
+// Partial filter allows unlimited unbound/non-student users with gr_number_normalized: null.
+UserSchema.index(
+  { gr_number_normalized: 1 },
+  {
+    unique: true,
+    name: "uniq_school_users_gr_number_normalized",
+    partialFilterExpression: {
+      gr_number_normalized: { $type: "string", $gt: "" },
+    },
+  }
+);
+
+UserSchema.pre("validate", function () {
+  this.gr_number =
+    typeof this.gr_number === "string" && this.gr_number.trim()
+      ? this.gr_number.trim()
+      : null;
+  this.gr_number_normalized = normalizeGrNumber(this.gr_number);
+});
 
 export const User: Model<IUser> =
   (mongoose.models.User as Model<IUser>) ||
