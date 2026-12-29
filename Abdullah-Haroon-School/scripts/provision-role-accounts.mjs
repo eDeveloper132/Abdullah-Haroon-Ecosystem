@@ -29,7 +29,9 @@ const mongoose = require("mongoose");
 const bcrypt = require("bcrypt");
 
 const args = new Set(process.argv.slice(2));
-const verifyOnly = args.has("--verify-only") || !args.has("--apply");
+const applyMode = args.has("--apply");
+const ensureIndexesOnly = args.has("--ensure-indexes") && !applyMode;
+const verifyOnly = !applyMode && !ensureIndexesOnly;
 
 const uri = (process.env.MONGODB_URI || "").trim();
 if (!uri) {
@@ -89,7 +91,12 @@ async function main() {
   const Counter = mongoose.models.Counter || mongoose.model("Counter", CounterSchema);
   const Student = mongoose.models.StudentRead || mongoose.model("StudentRead", StudentReadSchema);
 
-  if (!verifyOnly) {
+  if (ensureIndexesOnly || applyMode) {
+    await User.createIndexes();
+    console.log("Ensured school_users indexes (including uniq_school_users_gr_number_normalized).");
+  }
+
+  if (applyMode) {
     const now = new Date();
     const adminEmail = (process.env.ADMIN_EMAIL || "").trim().toLowerCase();
 
@@ -191,10 +198,11 @@ async function main() {
       (idx.unique === true && idx.key && idx.key.gr_number_normalized === 1)
   );
 
-  // Check for duplicate or orphaned GR bindings (read-only)
+  // Check for duplicate, orphaned, or Left-student GR bindings (read-only)
   const seenGr = new Map();
   const duplicateGrs = [];
   const invalidGrBindings = [];
+  const leftGrBindings = [];
   const unboundStudents = [];
 
   for (const u of users) {
@@ -217,11 +225,18 @@ async function main() {
         .lean();
       if (!studentExists) {
         invalidGrBindings.push(`${u.email} -> ${gr}`);
+      } else if (String(studentExists.status || "").trim().toLowerCase() !== "active") {
+        leftGrBindings.push(`${u.email} -> ${studentExists.gr_number} (status=${studentExists.status})`);
       }
     }
   }
 
-  console.log(`Mode: ${verifyOnly ? "VERIFY-ONLY (read-only)" : "APPLY"}`);
+  const modeLabel = applyMode
+    ? "APPLY"
+    : ensureIndexesOnly
+    ? "ENSURE-INDEXES (schema index migration only, zero document writes)"
+    : "VERIFY-ONLY (read-only)";
+  console.log(`Mode: ${modeLabel}`);
   console.log(`AUTH_BOOTSTRAP_ADMIN lock present: ${Boolean(bootstrapLock)}`);
   console.log(`Unique GR partial index present: ${hasUniqueGrIndex}`);
   console.log(`Total school_users: ${users.length}`);
@@ -235,9 +250,11 @@ async function main() {
   if (duplicateGrs.length > 0) console.warn(`  ! ${duplicateGrs.join(", ")}`);
   console.log(`Nonexistent/orphaned GR bindings: ${invalidGrBindings.length}`);
   if (invalidGrBindings.length > 0) console.warn(`  ! ${invalidGrBindings.join(", ")}`);
+  console.log(`Left-student GR bindings: ${leftGrBindings.length}`);
+  if (leftGrBindings.length > 0) console.warn(`  ! ${leftGrBindings.join(", ")}`);
   console.log(`Unbound student accounts: ${unboundStudents.length}`);
   if (unboundStudents.length > 0) {
-    console.log(`  (Manual admin binding required in /admin/users: ${unboundStudents.join(", ")})`);
+    console.log(`  (Safe default — manual admin binding required in /admin/users: ${unboundStudents.join(", ")})`);
   }
 
   await mongoose.disconnect();

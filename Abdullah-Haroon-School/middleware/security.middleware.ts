@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import type { NextFunction, Request, Response } from "express";
 import mongoose from "mongoose";
 import { connectDB } from "../db/mongoose.js";
-import User from "../models/user.model.js";
+import User, { ensureUserAuthIndexes } from "../models/user.model.js";
 
 export type OperatorRole = "admin" | "staff" | "teacher" | "cashier" | "student";
 
@@ -342,6 +342,7 @@ export const ensureDbConnection = async (
 ): Promise<void> => {
   try {
     await connectDB();
+    await ensureUserAuthIndexes();
     next();
   } catch (err) {
     next(err);

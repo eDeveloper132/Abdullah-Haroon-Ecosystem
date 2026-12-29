@@ -152,4 +152,22 @@ export const User: Model<IUser> =
   (mongoose.models.User as Model<IUser>) ||
   mongoose.model<IUser>("User", UserSchema);
 
+let userIndexesPromise: Promise<void> | null = null;
+
+/**
+ * Ensures critical auth indexes (including uniq_school_users_gr_number_normalized)
+ * exist on startup/cold start. Fails fast if a duplicate-key conflict prevents index creation.
+ */
+export async function ensureUserAuthIndexes(): Promise<void> {
+  if (!userIndexesPromise) {
+    userIndexesPromise = User.createIndexes()
+      .then(() => undefined)
+      .catch((err) => {
+        userIndexesPromise = null;
+        throw err;
+      });
+  }
+  return userIndexesPromise;
+}
+
 export default User;

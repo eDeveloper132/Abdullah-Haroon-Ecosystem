@@ -985,6 +985,13 @@ export const updateUserAccessHandler = async (
           });
         }
 
+        if (String(matchedStudent.status || "").trim().toLowerCase() !== "active") {
+          return res.status(400).json({
+            success: false,
+            message: `Only currently Active students can be linked to a Student portal account. GR Number "${matchedStudent.gr_number}" has status "${matchedStudent.status || "Left"}".`,
+          });
+        }
+
         const canonicalGr = String(matchedStudent.gr_number).trim();
         const normalizedGr = normalizeGrNumber(canonicalGr);
         if (!normalizedGr) {
@@ -1046,17 +1053,16 @@ export const updateUserAccessHandler = async (
       });
     }
 
-    const executeUpdate = async (txSession?: mongoose.ClientSession) => {
-      if (txSession) {
-        // Serialize concurrent administrator access mutations to eliminate snapshot write-skew
-        await acquireAdminAccessGuardLock(txSession);
-      }
+    const executeUpdate = async (txSession: mongoose.ClientSession) => {
+      // Serialize concurrent administrator access mutations to eliminate snapshot write-skew
+      await acquireAdminAccessGuardLock(txSession);
 
-      const targetQuery = User.findById(targetId).select(
-        "name email role gr_number gr_number_normalized active email_verified"
-      );
-      if (txSession) targetQuery.session(txSession);
-      const target = await targetQuery.lean();
+      const target = await User.findById(targetId)
+        .select(
+          "name email role gr_number gr_number_normalized active email_verified"
+        )
+        .session(txSession)
+        .lean();
 
       if (!target) {
         throw new AdminTxAbortError(404, "User account not found.");
@@ -1076,7 +1082,7 @@ export const updateUserAccessHandler = async (
         finalUpdates.gr_number_normalized = null;
       }
 
-      // Enforce final active, verified administrator invariant
+      // Enforce final active, verified administrator invariant inside serialized ACID transaction
       const wasActiveVerifiedAdmin =
         target.role === "admin" &&
         target.active === true &&
@@ -1088,14 +1094,12 @@ export const updateUserAccessHandler = async (
         nextRole === "admin" && nextActive === true && nextVerified === true;
 
       if (wasActiveVerifiedAdmin && !willBeActiveVerifiedAdmin) {
-        const countQuery = User.countDocuments({
+        const otherActiveAdmins = await User.countDocuments({
           _id: { $ne: target._id },
           role: "admin",
           active: true,
           email_verified: true,
-        });
-        if (txSession) countQuery.session(txSession);
-        const otherActiveAdmins = await countQuery;
+        }).session(txSession);
         if (otherActiveAdmins < 1) {
           throw new AdminTxAbortError(
             400,
@@ -1107,7 +1111,7 @@ export const updateUserAccessHandler = async (
       const updated = await User.findByIdAndUpdate(
         targetId,
         { $set: finalUpdates },
-        { returnDocument: "after", ...(txSession ? { session: txSession } : {}) }
+        { returnDocument: "after", session: txSession }
       )
         .select(
           "name email role gr_number active email_verified email_verified_at last_login_at createdAt"
@@ -1118,22 +1122,14 @@ export const updateUserAccessHandler = async (
         throw new AdminTxAbortError(404, "User account not found.");
       }
 
-      // Post-update invariant check inside transaction (and rollback safety if non-tx standalone fallback)
+      // Post-update invariant verification within the same ACID transaction
       if (wasActiveVerifiedAdmin && !willBeActiveVerifiedAdmin) {
-        const verifyQuery = User.countDocuments({
+        const remainingAdmins = await User.countDocuments({
           role: "admin",
           active: true,
           email_verified: true,
-        });
-        if (txSession) verifyQuery.session(txSession);
-        const remainingAdmins = await verifyQuery;
+        }).session(txSession);
         if (remainingAdmins < 1) {
-          if (!txSession) {
-            await User.updateOne(
-              { _id: target._id },
-              { $set: { role: "admin", active: true, email_verified: true } }
-            ).catch(() => {});
-          }
           throw new AdminTxAbortError(
             409,
             "Operation aborted to prevent leaving the system without an active verified administrator."
@@ -1144,31 +1140,37 @@ export const updateUserAccessHandler = async (
       return { updated, finalUpdates };
     };
 
-    let result: { updated: any; finalUpdates: typeof updates } | null = null;
+    let txResult: { updated: any; finalUpdates: typeof updates } | null = null;
     const txSession = await mongoose.startSession();
     try {
       await txSession.withTransaction(async () => {
-        result = await executeUpdate(txSession);
+        txResult = await executeUpdate(txSession);
       });
     } catch (txErr: any) {
       if (isUnsupportedTransactionError(txErr)) {
-        // Standalone MongoDB fallback (local dev without replica set)
-        result = await executeUpdate(undefined);
-      } else {
-        throw txErr;
+        // Fail closed: never allow unserialized fallback for administrator access mutations
+        throw new AdminTxAbortError(
+          503,
+          "Administrator access updates require a replica-set MongoDB deployment with ACID transaction support."
+        );
       }
+      throw txErr;
     } finally {
       await txSession.endSession();
     }
 
-    if (!result) {
+    const finalized = txResult as {
+      updated: any;
+      finalUpdates: typeof updates;
+    } | null;
+    if (!finalized) {
       return res.status(500).json({
         success: false,
         message: "Unable to update user account.",
       });
     }
 
-    const { updated, finalUpdates } = result;
+    const { updated, finalUpdates } = finalized;
 
     recordAuditEvent({
       action: "USER_ACCESS_UPDATED",

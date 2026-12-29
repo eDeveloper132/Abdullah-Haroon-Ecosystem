@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import mongoose from "mongoose";
 import { connectDB } from "../db/mongoose.js";
-import User from "../models/user.model.js";
+import User, { ensureUserAuthIndexes } from "../models/user.model.js";
 /**
  * Constant-time string comparison to prevent timing side-channel attacks.
  */
@@ -266,6 +266,7 @@ export const requireRoleByMethod = (readRoles, writeRoles, customCheck) => {
 export const ensureDbConnection = async (_req, _res, next) => {
     try {
         await connectDB();
+        await ensureUserAuthIndexes();
         next();
     }
     catch (err) {

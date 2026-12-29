@@ -22,5 +22,10 @@ export interface IUser extends Document {
 }
 export declare function normalizeGrNumber(value: unknown): string | null;
 export declare const User: Model<IUser>;
+/**
+ * Ensures critical auth indexes (including uniq_school_users_gr_number_normalized)
+ * exist on startup/cold start. Fails fast if a duplicate-key conflict prevents index creation.
+ */
+export declare function ensureUserAuthIndexes(): Promise<void>;
 export default User;
 //# sourceMappingURL=user.model.d.ts.map
