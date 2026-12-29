@@ -13,6 +13,9 @@ interface ManagedUser {
   role: UserRole;
   gr_number?: string | null;
   active: boolean;
+  approved_at?: string | null;
+  approved_by_name?: string | null;
+  deactivated_at?: string | null;
   email_verified: boolean;
   last_login_at?: string | null;
   createdAt?: string;
@@ -21,6 +24,9 @@ interface ManagedUser {
 export default function AdminUsersPage() {
   const { user: currentUser } = useAuth();
   const [users, setUsers] = useState<ManagedUser[]>([]);
+  const [filterTab, setFilterTab] = useState<
+    "all" | "pending" | "active" | "deactivated" | "unverified"
+  >("all");
   const [grDrafts, setGrDrafts] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [savingId, setSavingId] = useState<string | null>(null);
@@ -55,6 +61,25 @@ export default function AdminUsersPage() {
   const activeVerifiedAdminCount = users.filter(
     (u) => u.role === "admin" && u.active && u.email_verified
   ).length;
+
+  const isPreviouslyDeactivated = (u: ManagedUser) =>
+    !u.active && (Boolean(u.approved_at) || Boolean(u.deactivated_at));
+
+  const isPendingInitialApproval = (u: ManagedUser) =>
+    u.email_verified && !u.active && !isPreviouslyDeactivated(u);
+
+  const pendingApprovalUsers = users.filter(isPendingInitialApproval);
+  const deactivatedUsers = users.filter(isPreviouslyDeactivated);
+  const unverifiedUsers = users.filter((u) => !u.email_verified);
+  const activeUsers = users.filter((u) => u.active && u.email_verified);
+
+  const visibleUsers = users.filter((u) => {
+    if (filterTab === "pending") return isPendingInitialApproval(u);
+    if (filterTab === "active") return u.active && u.email_verified;
+    if (filterTab === "deactivated") return isPreviouslyDeactivated(u);
+    if (filterTab === "unverified") return !u.email_verified;
+    return true;
+  });
 
   const handleUpdateUser = async (
     targetId: string,
@@ -142,6 +167,54 @@ export default function AdminUsersPage() {
         ))}
       </div>
 
+      {/* Pending Approval Queue Alert Banner */}
+      {pendingApprovalUsers.length > 0 && (
+        <div className="p-4 rounded-2xl bg-amber-50 border border-amber-300 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <span className="mt-1 w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse shrink-0" />
+            <div className="text-xs text-amber-950">
+              <p className="font-black">
+                {pendingApprovalUsers.length} Verified Account Request{pendingApprovalUsers.length > 1 ? "s" : ""} Awaiting Admin Approval
+              </p>
+              <p className="text-amber-800 mt-0.5">
+                These users have verified their email address and cannot sign in until you assign their role and approve their request.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setFilterTab("pending")}
+            className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold transition-all cursor-pointer shrink-0"
+          >
+            Review Pending ({pendingApprovalUsers.length})
+          </button>
+        </div>
+      )}
+
+      {/* Status Filter Tabs */}
+      <div className="flex flex-wrap items-center gap-2">
+        {[
+          { key: "all", label: `All Accounts (${users.length})` },
+          { key: "pending", label: `Pending Approval (${pendingApprovalUsers.length})` },
+          { key: "active", label: `Approved & Active (${activeUsers.length})` },
+          { key: "deactivated", label: `Deactivated (${deactivatedUsers.length})` },
+          { key: "unverified", label: `Unverified Email (${unverifiedUsers.length})` },
+        ].map((tab) => (
+          <button
+            key={tab.key}
+            type="button"
+            onClick={() => setFilterTab(tab.key as any)}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
+              filterTab === tab.key
+                ? "bg-slate-900 text-white border-slate-900 shadow-xs"
+                : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
       {/* Users Table */}
       <div className="bg-white rounded-3xl border border-slate-200 overflow-hidden shadow-xs">
         <div className="overflow-x-auto">
@@ -163,14 +236,14 @@ export default function AdminUsersPage() {
                     Loading school user accounts...
                   </td>
                 </tr>
-              ) : users.length === 0 ? (
+              ) : visibleUsers.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-12 text-center text-slate-400">
-                    No accounts found.
+                    No accounts match this filter.
                   </td>
                 </tr>
               ) : (
-                users.map((u) => {
+                visibleUsers.map((u) => {
                   const isSelf = currentUser?.id === u.id;
                   const isLastActiveAdmin =
                     u.role === "admin" &&
@@ -270,30 +343,54 @@ export default function AdminUsersPage() {
                           className={`inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
                             u.active
                               ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                              : "bg-rose-50 text-rose-700 border-rose-200"
+                              : isPreviouslyDeactivated(u)
+                              ? "bg-rose-50 text-rose-700 border-rose-200"
+                              : u.email_verified
+                              ? "bg-amber-50 text-amber-800 border-amber-300"
+                              : "bg-slate-100 text-slate-600 border-slate-200"
                           }`}
                         >
-                          {u.active ? "Active" : "Pending / Inactive"}
+                          {u.active
+                            ? "Approved & Active"
+                            : isPreviouslyDeactivated(u)
+                            ? "Deactivated"
+                            : u.email_verified
+                            ? "Pending Admin Approval"
+                            : "Awaiting Email Verification"}
                         </span>
                       </td>
 
                       <td className="py-3 px-4 text-right">
                         <div className="inline-flex items-center gap-2">
                           <button
-                            disabled={(u.active && lockAdminChange) || busy}
+                            disabled={
+                              (u.active && lockAdminChange) ||
+                              (!u.active && !u.email_verified) ||
+                              busy
+                            }
                             title={
                               u.active && isLastActiveAdmin
                                 ? "Cannot deactivate the last active verified administrator"
+                                : !u.active && !u.email_verified
+                                ? "User must verify their email address before admin approval"
                                 : undefined
                             }
                             onClick={() => handleUpdateUser(u.id, { active: !u.active })}
-                            className={`px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all cursor-pointer disabled:opacity-40 ${
+                            className={`px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                               u.active
                                 ? "bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200"
                                 : "bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs"
                             }`}
                           >
-                            {busy ? "..." : u.active ? "Deactivate" : "Approve / Activate"}
+                            {busy
+                              ? "..."
+                              : u.active
+                              ? "Deactivate"
+                              : !u.email_verified
+                              ? "Unverified"
+                              : isPreviouslyDeactivated(u)
+                              ? "Reactivate"
+                              : "Approve Request"}
                           </button>
                         </div>
                       </td>

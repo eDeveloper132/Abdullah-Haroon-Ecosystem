@@ -39,8 +39,9 @@ flowchart LR
 
 ### Page 1: `/login` — Authentication, Signup & Email Verification
 - **Who can access**: Unauthenticated visitors (authenticated users redirect to their role's home route).
-- **Content**: Branded Lady Nusrat Haroon School Sign-In, Sign-Up (always creates inactive `staff` with `email_verified: false`), 6-digit 1-minute expiring Email OTP verification, and conditional **"Verify Your Account"** resend trigger (shown only when `EMAIL_NOT_VERIFIED`).
-- **Why**: Prevents self-assigned roles and enforces dual independent gates (email OTP verification + administrator activation).
+- **Content**: Branded Lady Nusrat Haroon School Sign-In, Sign-Up (always creates inactive `staff` with `email_verified: false`), 6-digit 1-minute expiring Email OTP verification, conditional **"Verify Your Account"** resend trigger (shown only when `EMAIL_NOT_VERIFIED`), and a 3-step **"Awaiting Administrator Approval"** status card after OTP verification.
+- **Why**: Prevents self-assigned roles and enforces strict dual independent gates (`email_verified === true` via OTP only — immutable to Admin PATCH — PLUS `active === true` via Administrator approval).
+- **Documented Initialization Exception**: Exclusively when the `school_users` collection is completely empty and claims the one-time `AUTH_BOOTSTRAP_ADMIN` counter lock, that single first administrator starts with `active: true` (still requiring 6-digit OTP email verification) because no prior administrator exists to approve it. Every subsequent signup strictly requires both OTP email verification and Administrator approval.
 
 ### Page 2: `/` — Executive Dashboard
 - **Who can access**: **Admin only**.

@@ -9,6 +9,10 @@ export interface IUser extends Document {
     gr_number: string | null;
     gr_number_normalized: string | null;
     active: boolean;
+    approved_at: Date | null;
+    approved_by_id: string | null;
+    approved_by_name: string | null;
+    deactivated_at: Date | null;
     email_verified: boolean;
     email_verified_at: Date | null;
     email_otp_hash: string | null;

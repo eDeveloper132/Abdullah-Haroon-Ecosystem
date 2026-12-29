@@ -37,6 +37,8 @@ function AuthForm() {
 
   // Shown ONLY on Sign-In page when an unverified user tries to log in (never shown to verified users)
   const [unverifiedEmail, setUnverifiedEmail] = useState<string | null>(null);
+  // Shown when a user has verified their email, but is not yet approved by an administrator
+  const [pendingApprovalBanner, setPendingApprovalBanner] = useState<string | null>(null);
 
   // Live 1-minute (60s) countdown for the active 6-digit OTP
   const [otpSecondsLeft, setOtpSecondsLeft] = useState<number>(queryVerify ? 60 : 0);
@@ -53,6 +55,7 @@ function AuthForm() {
     setMode(nextMode);
     setErrorMessage(null);
     setSuccessMessage(null);
+    setPendingApprovalBanner(null);
     if (nextMode !== "login") {
       setUnverifiedEmail(null);
     }
@@ -86,7 +89,16 @@ function AuthForm() {
       if (data.alreadyVerified) {
         setUnverifiedEmail(null);
         setMode("login");
-        setSuccessMessage(data.message || "Your account is already verified. Please sign in.");
+        if (data.pendingApproval) {
+          setPendingApprovalBanner(
+            data.message ||
+              "Your email is verified, and your account is awaiting administrator approval before you can sign in."
+          );
+          setSuccessMessage(null);
+        } else {
+          setPendingApprovalBanner(null);
+          setSuccessMessage(data.message || "Your account is already verified. Please sign in.");
+        }
         setResending(false);
         return;
       }
@@ -142,9 +154,18 @@ function AuthForm() {
         setOtpSecondsLeft(0);
         setUnverifiedEmail(null);
         setMode("login");
-        setSuccessMessage(
-          data.message || "Email verified successfully! You can now sign in."
-        );
+        if (data.pendingApproval || data.active === false) {
+          setPendingApprovalBanner(
+            data.message ||
+              "Email verified successfully! Your account is not eligible to sign in yet — an administrator must approve your request first."
+          );
+          setSuccessMessage(null);
+        } else {
+          setPendingApprovalBanner(null);
+          setSuccessMessage(
+            data.message || "Email verified successfully! You can now sign in."
+          );
+        }
         setLoading(false);
       } catch (error) {
         console.error("Verify email request error:", error);
@@ -178,10 +199,20 @@ function AuthForm() {
       if (!response.ok || !data.success) {
         if (mode === "login" && data.code === "EMAIL_NOT_VERIFIED" && data.emailVerified === false) {
           setUnverifiedEmail(data.email || email.trim());
+          setPendingApprovalBanner(null);
+          setErrorMessage(data.message || "Email verification required.");
+        } else if (mode === "login" && data.code === "ACCOUNT_PENDING_APPROVAL") {
+          setUnverifiedEmail(null);
+          setErrorMessage(null);
+          setPendingApprovalBanner(
+            data.message ||
+              "Your email is verified, but your account is not eligible to sign in until an administrator approves your request."
+          );
         } else {
           setUnverifiedEmail(null);
+          setPendingApprovalBanner(null);
+          setErrorMessage(data.message || "Authentication failed.");
         }
-        setErrorMessage(data.message || "Authentication failed.");
         setLoading(false);
         return;
       }
@@ -266,6 +297,27 @@ function AuthForm() {
                 {resending ? "Sending Verification Link..." : "Verify Your Account"}
               </button>
             )}
+          </div>
+        )}
+
+        {pendingApprovalBanner && (
+          <div className="mb-4 p-4 rounded-2xl bg-amber-50 border border-amber-300 text-amber-950 text-xs space-y-2.5">
+            <div className="flex items-center gap-2 font-black text-amber-900">
+              <span className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse shrink-0" />
+              <span>Awaiting Administrator Approval</span>
+            </div>
+            <p className="leading-relaxed text-amber-900/90">{pendingApprovalBanner}</p>
+            <div className="grid grid-cols-3 gap-1.5 pt-1 text-[10px] font-bold">
+              <div className="px-2 py-1 rounded-lg bg-emerald-100 text-emerald-800 text-center">
+                ✓ 1. Created
+              </div>
+              <div className="px-2 py-1 rounded-lg bg-emerald-100 text-emerald-800 text-center">
+                ✓ 2. Verified
+              </div>
+              <div className="px-2 py-1 rounded-lg bg-amber-200/80 text-amber-950 text-center">
+                ⏳ 3. Approval
+              </div>
+            </div>
           </div>
         )}
 
@@ -461,7 +513,7 @@ function AuthForm() {
                   placeholder="Repeat your password"
                 />
                 <p className="text-[11px] text-slate-500 mt-1.5">
-                  A 6-digit verification code (valid for 1 minute) will be sent to your email.
+                  A 6-digit verification code (valid for 1 minute) will be sent to your email. After verification, an administrator must approve your account before you can sign in.
                 </p>
               </div>
             )}

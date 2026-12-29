@@ -18,6 +18,10 @@ export interface IUser extends Document {
   gr_number: string | null;
   gr_number_normalized: string | null;
   active: boolean;
+  approved_at: Date | null;
+  approved_by_id: string | null;
+  approved_by_name: string | null;
+  deactivated_at: Date | null;
   email_verified: boolean;
   email_verified_at: Date | null;
   email_otp_hash: string | null;
@@ -79,8 +83,26 @@ const UserSchema: Schema<IUser> = new Schema(
     },
     active: {
       type: Boolean,
-      default: true,
+      default: false,
       index: true,
+    },
+    approved_at: {
+      type: Date,
+      default: null,
+    },
+    approved_by_id: {
+      type: String,
+      default: null,
+      trim: true,
+    },
+    approved_by_name: {
+      type: String,
+      default: null,
+      trim: true,
+    },
+    deactivated_at: {
+      type: Date,
+      default: null,
     },
     email_verified: {
       type: Boolean,

@@ -54,8 +54,26 @@ const UserSchema = new Schema({
     },
     active: {
         type: Boolean,
-        default: true,
+        default: false,
         index: true,
+    },
+    approved_at: {
+        type: Date,
+        default: null,
+    },
+    approved_by_id: {
+        type: String,
+        default: null,
+        trim: true,
+    },
+    approved_by_name: {
+        type: String,
+        default: null,
+        trim: true,
+    },
+    deactivated_at: {
+        type: Date,
+        default: null,
     },
     email_verified: {
         type: Boolean,

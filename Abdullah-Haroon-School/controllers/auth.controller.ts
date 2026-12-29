@@ -87,6 +87,9 @@ const publicUser = (user: {
   role: UserRole;
   gr_number?: string | null;
   active?: boolean;
+  approved_at?: Date | null;
+  approved_by_name?: string | null;
+  deactivated_at?: Date | null;
   email_verified?: boolean;
   email_verified_at?: Date | null;
   last_login_at?: Date | null;
@@ -97,7 +100,10 @@ const publicUser = (user: {
   email: user.email,
   role: user.role,
   gr_number: user.gr_number ?? null,
-  active: user.active ?? true,
+  active: user.active === true,
+  approved_at: user.approved_at ?? null,
+  approved_by_name: user.approved_by_name ?? null,
+  deactivated_at: user.deactivated_at ?? null,
   email_verified: user.email_verified === true,
   ...(user.email_verified_at !== undefined
     ? { email_verified_at: user.email_verified_at }
@@ -471,9 +477,12 @@ export const verifyEmailOtpHandler = async (
           success: true,
           alreadyVerified: true,
           emailVerified: true,
-          active: existing.active,
-          pendingApproval: !existing.active,
-          message: "Your email address is already verified. You can sign in.",
+          active: existing.active === true,
+          pendingApproval: existing.active !== true,
+          message:
+            existing.active === true
+              ? "Your email address is already verified. You can sign in."
+              : "Your email is already verified, and your account request is still awaiting administrator approval before you can sign in.",
         });
       }
 
@@ -633,11 +642,12 @@ export const verifyEmailOtpHandler = async (
     return res.status(200).json({
       success: true,
       emailVerified: true,
-      active: verified.active,
-      pendingApproval: !verified.active,
-      message: verified.active
-        ? "Email verified successfully! You can now sign in."
-        : "Email verified successfully! Your account is now awaiting administrator activation before first sign in.",
+      active: verified.active === true,
+      pendingApproval: verified.active !== true,
+      message:
+        verified.active === true
+          ? "Email verified successfully! You can now sign in."
+          : "Email verified successfully! Your account is not eligible to sign in yet — an administrator must approve your request first.",
     });
   } catch (error: any) {
     if (
@@ -709,7 +719,7 @@ export const resendVerificationHandler = async (
 
     if (!rotated) {
       const existing = await User.findOne({ email })
-        .select("+email_otp_last_sent_at email_verified")
+        .select("+email_otp_last_sent_at email_verified active")
         .lean();
 
       if (!existing) {
@@ -727,7 +737,12 @@ export const resendVerificationHandler = async (
           success: true,
           alreadyVerified: true,
           emailVerified: true,
-          message: "Your account is already verified. Please sign in.",
+          active: existing.active === true,
+          pendingApproval: existing.active !== true,
+          message:
+            existing.active === true
+              ? "Your account is already verified. Please sign in."
+              : "Your email is already verified, and your account request is awaiting administrator approval before you can sign in.",
         });
       }
 
@@ -876,7 +891,7 @@ export const listUsersHandler = async (
 
     const users = await User.find()
       .select(
-        "name email role gr_number active email_verified email_verified_at last_login_at createdAt"
+        "name email role gr_number active approved_at approved_by_name deactivated_at email_verified email_verified_at last_login_at createdAt"
       )
       .sort({ createdAt: -1 })
       .lean();
@@ -900,6 +915,87 @@ class AdminTxAbortError extends Error {
     super(message);
     this.status = status;
   }
+}
+
+/**
+ * Pure validator for PATCH /api/auth/users/:id payload.
+ * Enforces that `email_verified` is strictly OTP-only and can NEVER be manufactured
+ * or mutated through the Administrator access endpoint.
+ */
+export function parseAdminAccessPatchBody(body: Record<string, unknown> | null | undefined):
+  | {
+      ok: true;
+      active?: boolean;
+      role?: UserRole;
+      hasGrNumber: boolean;
+      rawGrNumber?: unknown;
+    }
+  | { ok: false; status: number; message: string } {
+  const input = body && typeof body === "object" ? body : {};
+
+  if (Object.prototype.hasOwnProperty.call(input, "email_verified")) {
+    return {
+      ok: false,
+      status: 400,
+      message:
+        "email_verified cannot be modified by administrators; users must complete 6-digit email OTP verification.",
+    };
+  }
+
+  let active: boolean | undefined;
+  if (Object.prototype.hasOwnProperty.call(input, "active")) {
+    if (typeof input.active !== "boolean") {
+      return { ok: false, status: 400, message: "active must be a boolean." };
+    }
+    active = input.active;
+  }
+
+  let role: UserRole | undefined;
+  if (Object.prototype.hasOwnProperty.call(input, "role")) {
+    if (
+      typeof input.role !== "string" ||
+      !(VALID_USER_ROLES as readonly string[]).includes(input.role)
+    ) {
+      return { ok: false, status: 400, message: "Invalid user role specified." };
+    }
+    role = input.role as UserRole;
+  }
+
+  const hasGrNumber = Object.prototype.hasOwnProperty.call(input, "gr_number");
+
+  if (active === undefined && role === undefined && !hasGrNumber) {
+    return {
+      ok: false,
+      status: 400,
+      message: "Provide active, role, or gr_number to update.",
+    };
+  }
+
+  return {
+    ok: true,
+    ...(active !== undefined ? { active } : {}),
+    ...(role !== undefined ? { role } : {}),
+    hasGrNumber,
+    ...(hasGrNumber ? { rawGrNumber: input.gr_number } : {}),
+  };
+}
+
+/**
+ * Pure policy check verifying whether an administrator may activate a target account.
+ * Requires the target's existing MongoDB `email_verified` flag to already be true.
+ */
+export function assertTargetEligibleForApproval(target: {
+  email_verified?: boolean;
+}): { ok: true } | { ok: false; status: number; message: string } {
+  if (target.email_verified !== true) {
+    return {
+      ok: false,
+      status: 400,
+      message:
+        "Cannot approve this account until the user verifies their email address via OTP first.",
+    };
+  }
+  return { ok: true };
 }
 
 function isUnsupportedTransactionError(err: any): boolean {
@@ -927,26 +1023,29 @@ export const updateUserAccessHandler = async (
       return res.status(400).json({ success: false, message: "Invalid user ID." });
     }
 
+    const parsedBody = parseAdminAccessPatchBody(req.body);
+    if (!parsedBody.ok) {
+      return res.status(parsedBody.status).json({
+        success: false,
+        message: parsedBody.message,
+      });
+    }
+
     const updates: Partial<{
       active: boolean;
+      approved_at: Date | null;
+      approved_by_id: string | null;
+      approved_by_name: string | null;
+      deactivated_at: Date | null;
       role: UserRole;
-      email_verified: boolean;
-      email_verified_at: Date | null;
       gr_number: string | null;
       gr_number_normalized: string | null;
     }> = {};
-    if (typeof req.body?.active === "boolean") {
-      updates.active = req.body.active;
+    if (parsedBody.active !== undefined) {
+      updates.active = parsedBody.active;
     }
-    if (
-      typeof req.body?.role === "string" &&
-      (VALID_USER_ROLES as readonly string[]).includes(req.body.role)
-    ) {
-      updates.role = req.body.role as UserRole;
-    }
-    if (typeof req.body?.email_verified === "boolean") {
-      updates.email_verified = req.body.email_verified;
-      updates.email_verified_at = req.body.email_verified ? new Date() : null;
+    if (parsedBody.role !== undefined) {
+      updates.role = parsedBody.role;
     }
 
     let boundStudent: {
@@ -956,8 +1055,8 @@ export const updateUserAccessHandler = async (
       status: string;
     } | null = null;
 
-    if (req.body && Object.prototype.hasOwnProperty.call(req.body, "gr_number")) {
-      const rawGr = req.body.gr_number;
+    if (parsedBody.hasGrNumber) {
+      const rawGr = parsedBody.rawGrNumber;
       if (rawGr === null || (typeof rawGr === "string" && rawGr.trim() === "")) {
         updates.gr_number = null;
         updates.gr_number_normalized = null;
@@ -1043,13 +1142,11 @@ export const updateUserAccessHandler = async (
 
     if (
       targetId === auth.admin.id &&
-      (updates.active === false ||
-        (updates.role && updates.role !== "admin") ||
-        updates.email_verified === false)
+      (updates.active === false || (updates.role && updates.role !== "admin"))
     ) {
       return res.status(400).json({
         success: false,
-        message: "Administrators cannot deactivate, unverify, or demote their own account.",
+        message: "Administrators cannot deactivate or demote their own account.",
       });
     }
 
@@ -1059,7 +1156,7 @@ export const updateUserAccessHandler = async (
 
       const target = await User.findById(targetId)
         .select(
-          "name email role gr_number gr_number_normalized active email_verified"
+          "name email role gr_number gr_number_normalized active approved_at deactivated_at email_verified"
         )
         .session(txSession)
         .lean();
@@ -1082,6 +1179,22 @@ export const updateUserAccessHandler = async (
         finalUpdates.gr_number_normalized = null;
       }
 
+      // Enforce Signup -> OTP Email Verification -> Admin Approval order strictly using DB email_verified
+      if (finalUpdates.active === true) {
+        const eligibility = assertTargetEligibleForApproval(target);
+        if (!eligibility.ok) {
+          throw new AdminTxAbortError(eligibility.status, eligibility.message);
+        }
+        if (target.active !== true) {
+          finalUpdates.approved_at = target.approved_at ?? new Date();
+          finalUpdates.approved_by_id = auth.admin.id;
+          finalUpdates.approved_by_name = auth.admin.name;
+          finalUpdates.deactivated_at = null;
+        }
+      } else if (finalUpdates.active === false && target.active === true) {
+        finalUpdates.deactivated_at = new Date();
+      }
+
       // Enforce final active, verified administrator invariant inside serialized ACID transaction
       const wasActiveVerifiedAdmin =
         target.role === "admin" &&
@@ -1089,9 +1202,8 @@ export const updateUserAccessHandler = async (
         target.email_verified === true;
       const nextRole = finalUpdates.role ?? target.role;
       const nextActive = finalUpdates.active ?? target.active;
-      const nextVerified = finalUpdates.email_verified ?? target.email_verified;
       const willBeActiveVerifiedAdmin =
-        nextRole === "admin" && nextActive === true && nextVerified === true;
+        nextRole === "admin" && nextActive === true && target.email_verified === true;
 
       if (wasActiveVerifiedAdmin && !willBeActiveVerifiedAdmin) {
         const otherActiveAdmins = await User.countDocuments({
@@ -1114,7 +1226,7 @@ export const updateUserAccessHandler = async (
         { returnDocument: "after", session: txSession }
       )
         .select(
-          "name email role gr_number active email_verified email_verified_at last_login_at createdAt"
+          "name email role gr_number active approved_at approved_by_name deactivated_at email_verified email_verified_at last_login_at createdAt"
         )
         .lean();
 
@@ -1172,15 +1284,18 @@ export const updateUserAccessHandler = async (
 
     const { updated, finalUpdates } = finalized;
 
+    const isApprovalEvent = Boolean(finalUpdates.approved_at);
     recordAuditEvent({
-      action: "USER_ACCESS_UPDATED",
+      action: isApprovalEvent ? "USER_ACCESS_APPROVED" : "USER_ACCESS_UPDATED",
       action_category: "Security",
       entity_type: "User",
       entity_id: String(updated._id),
       operator_id: auth.admin.id,
       operator_name: auth.admin.name,
-      description: `Administrator ${auth.admin.name} updated access for ${updated.name} (${updated.email}): active=${updated.active}, role=${updated.role}, email_verified=${updated.email_verified}, gr_number=${updated.gr_number ?? "none"}.`,
-      severity: "Info",
+      description: isApprovalEvent
+        ? `Administrator ${auth.admin.name} approved account request for ${updated.name} (${updated.email}) with role=${updated.role}.`
+        : `Administrator ${auth.admin.name} updated access for ${updated.name} (${updated.email}): active=${updated.active}, role=${updated.role}, email_verified=${updated.email_verified}, gr_number=${updated.gr_number ?? "none"}.`,
+      severity: isApprovalEvent ? "Success" : "Info",
       details: {
         targetEmail: updated.email,
         updates: finalUpdates,
