@@ -1,9 +1,11 @@
 import type {
   FeeVoucherRecord,
+  VoucherMode,
   VoucherStatsData,
   VoucherGenerationResult,
   CollectFeePayload,
   CollectFeeResponse,
+  StudentPendingMonthsResponse,
 } from "../../types/voucher";
 
 import { PROXY_API_BASE } from "./httpClient";
@@ -15,6 +17,7 @@ const getBaseUrl = (): string => PROXY_API_BASE;
  */
 export const generateVouchersApi = async (params: {
   billingMonth?: string;
+  voucher_mode?: VoucherMode;
   dueDayOverride?: number;
   userId?: string;
 } = {}): Promise<{ success: boolean; message: string; result?: VoucherGenerationResult }> => {
@@ -214,6 +217,8 @@ export const reverseFeeApi = async (payload: {
 export const createSingleVoucherApi = async (payload: {
   gr_number: string;
   billing_month: string;
+  voucher_mode?: VoucherMode;
+  pending_months?: string[];
   due_date?: string;
   base_fee?: number;
   late_fee_amount?: number;
@@ -233,6 +238,28 @@ export const createSingleVoucherApi = async (payload: {
     return {
       success: false,
       message: err.message || "Network error while creating single voucher.",
+    };
+  }
+};
+
+/**
+ * Read-only preview of a student's pending/paid months for single month-only or gross voucher issuance
+ */
+export const getStudentPendingMonthsApi = async (
+  grNumber: string
+): Promise<StudentPendingMonthsResponse> => {
+  const baseUrl = getBaseUrl();
+  try {
+    const res = await fetch(
+      `${baseUrl}/api/vouchers/pending-months?gr_number=${encodeURIComponent(grNumber.trim())}`,
+      { cache: "no-store" }
+    );
+    const data = await res.json();
+    return data;
+  } catch (err: any) {
+    return {
+      success: false,
+      message: err.message || "Failed to load student pending months.",
     };
   }
 };

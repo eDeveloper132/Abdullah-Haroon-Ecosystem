@@ -5,6 +5,11 @@ const AuditLogSchema = new Schema({
     action: { type: String, required: true },
     note: { type: String },
 }, { _id: false });
+const ArrearsBreakdownSchema = new Schema({
+    billing_month: { type: String, required: true, trim: true },
+    voucher_no: { type: String, default: null, trim: true },
+    amount: { type: Number, required: true, min: 0 },
+}, { _id: false });
 const FeeVoucherSchema = new Schema({
     voucher_no: {
         type: String,
@@ -56,6 +61,37 @@ const FeeVoucherSchema = new Schema({
         required: [true, "Billing month is required"],
         index: true,
         trim: true,
+    },
+    voucher_mode: {
+        type: String,
+        enum: ["month_only", "gross"],
+        default: "gross",
+        index: true,
+    },
+    included_months: {
+        type: [String],
+        default: [],
+    },
+    arrears_breakdown: {
+        type: [ArrearsBreakdownSchema],
+        default: [],
+    },
+    consolidated_into_voucher_no: {
+        type: String,
+        default: null,
+        trim: true,
+        index: true,
+    },
+    settled_by_voucher_no: {
+        type: String,
+        default: null,
+        trim: true,
+        index: true,
+    },
+    pre_settlement_balance: {
+        type: Number,
+        default: null,
+        min: 0,
     },
     issue_date: {
         type: Date,
@@ -191,6 +227,9 @@ FeeVoucherSchema.pre("save", function () {
     }
     if (!this.total_payable_after_due) {
         this.total_payable_after_due = this.total_payable;
+    }
+    if (!Array.isArray(this.included_months) || this.included_months.length === 0) {
+        this.included_months = this.billing_month ? [this.billing_month] : [];
     }
     if (this.balance_remaining === undefined || this.balance_remaining === null) {
         this.balance_remaining = Math.max(0, this.total_payable - (this.amount_paid || 0));

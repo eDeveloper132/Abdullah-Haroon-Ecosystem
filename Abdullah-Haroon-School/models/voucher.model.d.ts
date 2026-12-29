@@ -5,9 +5,15 @@ export interface IAuditLog {
     action: string;
     note?: string;
 }
+export type VoucherMode = "month_only" | "gross";
+export interface IArrearsBreakdownItem {
+    billing_month: string;
+    voucher_no?: string | null;
+    amount: number;
+}
 export interface IFeeVoucher extends Document {
     voucher_no: string;
-    receipt_no?: string;
+    receipt_no?: string | null;
     gr_number: string;
     student_name: string;
     father_name: string;
@@ -15,6 +21,12 @@ export interface IFeeVoucher extends Document {
     section?: string;
     student_type: "Regular" | "Orphanage" | string;
     billing_month: string;
+    voucher_mode?: VoucherMode;
+    included_months?: string[];
+    arrears_breakdown?: IArrearsBreakdownItem[];
+    consolidated_into_voucher_no?: string | null;
+    settled_by_voucher_no?: string | null;
+    pre_settlement_balance?: number | null;
     issue_date?: Date;
     due_date?: Date;
     due_day_of_month?: number;

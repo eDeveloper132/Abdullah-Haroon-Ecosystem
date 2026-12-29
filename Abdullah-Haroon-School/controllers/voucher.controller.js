@@ -1,20 +1,22 @@
-import { generateMonthlyVouchers, collectFee, fetchVouchers, computeVoucherStats, deleteVoucherById, batchDeleteVouchers, reverseFeeCollection, createSingleVoucher, fetchReceipts, } from "../services/voucher.service.js";
+import { generateMonthlyVouchers, collectFee, fetchVouchers, computeVoucherStats, deleteVoucherById, batchDeleteVouchers, reverseFeeCollection, createSingleVoucher, fetchReceipts, getStudentPendingMonthsSummary, } from "../services/voucher.service.js";
 /**
  * POST /api/vouchers/generate
- * One-Click Bulk Monthly Voucher Generation
+ * One-Click Bulk Monthly Voucher Generation (supports "month_only" and "gross")
  */
 export const generateVouchersHandler = async (req, res) => {
     try {
-        const { billingMonth, dueDayOverride } = req.body || {};
+        const { billingMonth, dueDayOverride, voucher_mode } = req.body || {};
         const result = await generateMonthlyVouchers({
             billingMonth,
+            voucher_mode,
             dueDayOverride,
             userId: req.operator?.id,
             operatorName: req.operator?.name,
         });
+        const modeLabel = result.voucherMode === "month_only" ? "month-only" : "gross";
         res.status(200).json({
             success: true,
-            message: `Successfully generated ${result.generatedCount} fee vouchers for ${result.billingMonth} (${result.exemptCount} exempt, ${result.skippedCount} already existed).`,
+            message: `Successfully generated ${result.generatedCount} ${modeLabel} fee vouchers for ${result.billingMonth} (${result.exemptCount} exempt, ${result.skippedCount} already existed).`,
             result,
         });
     }
@@ -239,6 +241,8 @@ export const createSingleVoucherHandler = async (req, res) => {
         const result = await createSingleVoucher({
             gr_number: body.gr_number,
             billing_month: body.billing_month,
+            voucher_mode: typeof body.voucher_mode === "string" ? body.voucher_mode : undefined,
+            pending_months: Array.isArray(body.pending_months) ? body.pending_months : undefined,
             due_date: typeof body.due_date === "string" ? body.due_date : undefined,
             notes: typeof body.notes === "string" ? body.notes : undefined,
             userId: req.operator?.id,
@@ -252,9 +256,39 @@ export const createSingleVoucherHandler = async (req, res) => {
     }
     catch (error) {
         console.error("Error in createSingleVoucherHandler:", error);
+        const status = error?.statusCode === 400 ? 400 : 500;
+        res.status(status).json({
+            success: false,
+            message: status === 400 ? error.message : "Failed to create single voucher.",
+        });
+    }
+};
+/**
+ * GET /api/vouchers/pending-months?gr_number=...
+ * Read-only preview of a student's pending/paid months for single month-only or gross voucher issuance
+ */
+export const getStudentPendingMonthsHandler = async (req, res) => {
+    try {
+        const grNumber = req.query.gr_number ? String(req.query.gr_number).trim() : "";
+        if (!grNumber) {
+            res.status(400).json({
+                success: false,
+                message: "gr_number query parameter is required.",
+            });
+            return;
+        }
+        const result = await getStudentPendingMonthsSummary(grNumber);
+        if (!result.success) {
+            res.status(404).json(result);
+            return;
+        }
+        res.status(200).json(result);
+    }
+    catch (error) {
+        console.error("Error in getStudentPendingMonthsHandler:", error);
         res.status(500).json({
             success: false,
-            message: "Failed to create single voucher.",
+            message: "Failed to load student pending months.",
         });
     }
 };

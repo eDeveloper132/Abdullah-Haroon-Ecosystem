@@ -1,5 +1,10 @@
 import mongoose from "mongoose";
-import { FeeVoucher, type IFeeVoucher } from "../models/voucher.model.js";
+import {
+  FeeVoucher,
+  type IFeeVoucher,
+  type VoucherMode,
+  type IArrearsBreakdownItem,
+} from "../models/voucher.model.js";
 import { Student } from "../models/student.model.js";
 import { FeeStructure } from "../models/fee.model.js";
 import { FeePayment } from "../models/payment.model.js";
@@ -19,6 +24,7 @@ import {
 
 export interface GenerateVouchersOptions {
   billingMonth?: string | undefined; // "YYYY-MM", defaults to current PKT month
+  voucher_mode?: VoucherMode | undefined; // "month_only" | "gross" (default "gross")
   dueDayOverride?: number | undefined;
   userId?: string | undefined;
   operatorName?: string | undefined;
@@ -36,6 +42,7 @@ export interface FetchVouchersParams {
 
 export interface VoucherGenerationResult {
   billingMonth: string;
+  voucherMode: VoucherMode;
   totalActiveStudents: number;
   generatedCount: number;
   skippedCount: number;
@@ -95,38 +102,389 @@ export const getCurrentBillingMonth = (): string => {
   return getKarachiDateTimeParts().billingMonth;
 };
 
+export function parseVoucherMode(raw: unknown): VoucherMode {
+  if (raw === undefined || raw === null || raw === "") {
+    return "gross";
+  }
+  if (typeof raw === "string") {
+    const cleaned = raw.trim().toLowerCase();
+    if (cleaned === "month_only") return "month_only";
+    if (cleaned === "gross") return "gross";
+  }
+  throw Object.assign(
+    new Error('Invalid voucher_mode. Expected "month_only" or "gross".'),
+    { statusCode: 400 }
+  );
+}
+
+/** @deprecated Use parseVoucherMode for strict validation */
+export const normalizeVoucherMode = parseVoucherMode;
+
+function getVoucherRemainingBalance(v: {
+  payment_status?: string;
+  balance_remaining?: number | null;
+  monthly_fee?: number;
+  base_fee?: number;
+  previous_arrears?: number;
+  arrears_amount?: number;
+  total_payable?: number;
+  amount_paid?: number;
+}): number {
+  if (v.payment_status !== "Unpaid" && v.payment_status !== "Partial") {
+    return 0;
+  }
+  if (v.balance_remaining !== undefined && v.balance_remaining !== null) {
+    return Math.max(0, Number(v.balance_remaining) || 0);
+  }
+  const total =
+    v.total_payable ||
+    (v.monthly_fee || v.base_fee || 0) +
+      (v.previous_arrears || v.arrears_amount || 0);
+  const paid = v.amount_paid || 0;
+  return Math.max(0, total - paid);
+}
+
 /**
- * Compute accurate carry-forward arrears for a single student from ONLY the
- * single most recent prior billing voucher (prevents exponential 2^(n-1) compounding).
+ * Computes accurate non-compounding prior arrears from a student's prior vouchers
+ * sorted newest -> oldest (billing_month DESC):
+ * - Skips any voucher already consolidated into a newer gross voucher.
+ * - Accumulates consecutive `month_only` unpaid/partial vouchers without missing earlier pending months.
+ * - Stops at the first active `gross` (or legacy carry-forward) voucher because it already rolls up earlier months.
  */
-async function getSingleStudentPreviousArrears(
+export function computeNonCompoundingArrears(
+  priorVouchersDesc: Array<{
+    voucher_no?: string;
+    billing_month: string;
+    voucher_mode?: string;
+    payment_status?: string;
+    balance_remaining?: number | null;
+    monthly_fee?: number;
+    base_fee?: number;
+    previous_arrears?: number;
+    arrears_amount?: number;
+    total_payable?: number;
+    amount_paid?: number;
+    included_months?: string[];
+    consolidated_into_voucher_no?: string | null;
+  }>
+): {
+  totalArrears: number;
+  breakdown: IArrearsBreakdownItem[];
+  priorMonths: string[];
+} {
+  const breakdownDesc: IArrearsBreakdownItem[] = [];
+  const monthSet = new Set<string>();
+  let totalArrears = 0;
+
+  for (const v of priorVouchersDesc) {
+    // Already superseded/consolidated into another gross voucher — never double-count
+    if (v.consolidated_into_voucher_no) {
+      continue;
+    }
+
+    const isMonthOnly = v.voucher_mode === "month_only";
+    const bal = getVoucherRemainingBalance(v);
+
+    if (bal > 0) {
+      totalArrears += bal;
+      breakdownDesc.push({
+        billing_month: v.billing_month,
+        voucher_no: v.voucher_no || null,
+        amount: bal,
+      });
+      if (Array.isArray(v.included_months) && v.included_months.length > 0) {
+        for (const m of v.included_months) monthSet.add(m);
+      } else {
+        monthSet.add(v.billing_month);
+      }
+    }
+
+    // A gross/legacy voucher already consolidates all months prior to it, so stop walking
+    if (!isMonthOnly) {
+      break;
+    }
+  }
+
+  const breakdown = breakdownDesc.reverse();
+  const priorMonths = Array.from(monthSet).sort();
+  return {
+    totalArrears: Math.round(totalArrears * 100) / 100,
+    breakdown,
+    priorMonths,
+  };
+}
+
+/**
+ * Pure overlap-safe validator and calculator for explicit `pending_months` selection in Gross mode.
+ * Prevents double-counting months already embedded in a prior Gross voucher's `included_months`
+ * and prevents re-billing any Paid, Exempt, or superseded month.
+ */
+export function resolveExplicitPendingMonths(
+  primaryMonth: string,
+  rawSelectedMonths: string[],
+  existingStudentVouchers: Array<{
+    voucher_no?: string;
+    billing_month: string;
+    voucher_mode?: string;
+    payment_status?: string;
+    balance_remaining?: number | null;
+    monthly_fee?: number;
+    base_fee?: number;
+    previous_arrears?: number;
+    arrears_amount?: number;
+    total_payable?: number;
+    amount_paid?: number;
+    included_months?: string[];
+    consolidated_into_voucher_no?: string | null;
+  }>,
+  lockedMonthlyFee: number
+):
+  | {
+      ok: true;
+      previousArrears: number;
+      breakdown: IArrearsBreakdownItem[];
+      includedMonths: string[];
+    }
+  | { ok: false; message: string } {
+  const uniqueMonths = Array.from(
+    new Set(rawSelectedMonths.map((m) => String(m || "").trim()).filter(Boolean))
+  ).sort();
+
+  for (const m of uniqueMonths) {
+    if (!isValidBillingMonth(m)) {
+      return { ok: false, message: `Invalid pending month "${m}". Expected YYYY-MM.` };
+    }
+    if (m > primaryMonth) {
+      return {
+        ok: false,
+        message: `Pending month "${m}" cannot be later than the primary billing month "${primaryMonth}".`,
+      };
+    }
+  }
+
+  const priorSelectedMonths = uniqueMonths.filter((m) => m < primaryMonth);
+  if (priorSelectedMonths.length === 0) {
+    return {
+      ok: true,
+      previousArrears: 0,
+      breakdown: [],
+      includedMonths: [primaryMonth],
+    };
+  }
+
+  // Build active (non-superseded) coverage maps across ALL existing vouchers for this student
+  const activeByBillingMonth = new Map<string, (typeof existingStudentVouchers)[number]>();
+  const paidOrExemptCoveredBy = new Map<string, { voucher_no: string; status: string }>();
+  const activeUnpaidCoveredBy = new Map<
+    string,
+    { voucher_no: string; billing_month: string; included_months: string[] }
+  >();
+  const supersededByBillingMonth = new Map<string, string>();
+
+  for (const v of existingStudentVouchers) {
+    if (v.consolidated_into_voucher_no) {
+      supersededByBillingMonth.set(v.billing_month, v.consolidated_into_voucher_no);
+      continue;
+    }
+
+    activeByBillingMonth.set(v.billing_month, v);
+    const monthsCovered =
+      Array.isArray(v.included_months) && v.included_months.length > 0
+        ? v.included_months
+        : [v.billing_month];
+
+    if (v.payment_status === "Paid" || v.payment_status === "Exempt") {
+      for (const cm of monthsCovered) {
+        paidOrExemptCoveredBy.set(cm, {
+          voucher_no: v.voucher_no || v.billing_month,
+          status: v.payment_status,
+        });
+      }
+    } else if (v.payment_status === "Unpaid" || v.payment_status === "Partial") {
+      for (const cm of monthsCovered) {
+        activeUnpaidCoveredBy.set(cm, {
+          voucher_no: v.voucher_no || v.billing_month,
+          billing_month: v.billing_month,
+          included_months: monthsCovered,
+        });
+      }
+    }
+  }
+
+  // Validate no selected month is Paid/Exempt, superseded, or overlapping with another voucher's included_months
+  const includedMonthSet = new Set<string>([primaryMonth]);
+  const builtBreakdown: IArrearsBreakdownItem[] = [];
+  let sumArrears = 0;
+
+  for (const m of priorSelectedMonths) {
+    const paidHit = paidOrExemptCoveredBy.get(m);
+    if (paidHit) {
+      return {
+        ok: false,
+        message: `Month ${m} is already ${paidHit.status} (Voucher #${paidHit.voucher_no}) and cannot be billed again.`,
+      };
+    }
+
+    const supersededTarget = supersededByBillingMonth.get(m);
+    if (supersededTarget) {
+      return {
+        ok: false,
+        message: `Month ${m} was already consolidated into Gross Voucher #${supersededTarget}. Select that Gross voucher's month instead of ${m}.`,
+      };
+    }
+
+    const existingDoc = activeByBillingMonth.get(m);
+    if (existingDoc) {
+      const covered =
+        Array.isArray(existingDoc.included_months) && existingDoc.included_months.length > 0
+          ? existingDoc.included_months
+          : [existingDoc.billing_month];
+
+      // Check if any OTHER selected prior month is already inside this voucher's included_months
+      const overlap = priorSelectedMonths.find(
+        (other) => other !== m && covered.includes(other)
+      );
+      if (overlap) {
+        return {
+          ok: false,
+          message: `Overlap detected: month ${overlap} is already included inside existing voucher #${existingDoc.voucher_no || m} (${m}). Deselect ${overlap} to avoid double-billing.`,
+        };
+      }
+
+      const bal = getVoucherRemainingBalance(existingDoc);
+      sumArrears += bal;
+      builtBreakdown.push({
+        billing_month: m,
+        voucher_no: existingDoc.voucher_no || null,
+        amount: bal,
+      });
+      for (const cm of covered) includedMonthSet.add(cm);
+    } else {
+      // Unbilled month — verify it isn't already embedded inside an existing unpaid Gross voucher!
+      const embeddedOwner = activeUnpaidCoveredBy.get(m);
+      if (embeddedOwner) {
+        return {
+          ok: false,
+          message: `Month ${m} is already included inside existing unpaid Gross voucher #${embeddedOwner.voucher_no} (${embeddedOwner.billing_month}). Select ${embeddedOwner.billing_month} instead to avoid double-billing.`,
+        };
+      }
+
+      sumArrears += lockedMonthlyFee;
+      builtBreakdown.push({
+        billing_month: m,
+        voucher_no: null,
+        amount: lockedMonthlyFee,
+      });
+      includedMonthSet.add(m);
+    }
+  }
+
+  return {
+    ok: true,
+    previousArrears: Math.round(sumArrears * 100) / 100,
+    breakdown: builtBreakdown,
+    includedMonths: Array.from(includedMonthSet).sort(),
+  };
+}
+
+/**
+ * Pure deduplicated voucher statistics calculator (excludes superseded vouchers' rolled-over
+ * balances so Gross vouchers and constituent source vouchers never double-count).
+ */
+export function summarizeVoucherStats(
+  vouchers: Array<{
+    payment_status?: string;
+    total_payable?: number;
+    total_payable_before_due?: number;
+    amount_paid?: number;
+    balance_remaining?: number | null;
+    late_fee_applied?: number;
+    consolidated_into_voucher_no?: string | null;
+    settled_by_voucher_no?: string | null;
+  }>
+) {
+  let totalVouchers = 0;
+  let paidCount = 0;
+  let partialCount = 0;
+  let unpaidCount = 0;
+  let exemptCount = 0;
+  let supersededCount = 0;
+  let totalBilled = 0;
+  let totalCollected = 0;
+  let totalPending = 0;
+
+  for (const v of vouchers) {
+    totalVouchers += 1;
+    const isSuperseded = Boolean(v.consolidated_into_voucher_no);
+    const isSettledViaGross = Boolean(v.settled_by_voucher_no);
+    const payable = v.total_payable ?? v.total_payable_before_due ?? 0;
+    const paid = Number(v.amount_paid || 0);
+
+    if (isSuperseded) {
+      supersededCount += 1;
+      // Count only actual cash collected on this source voucher prior to consolidation
+      totalBilled += paid;
+      totalCollected += paid;
+      continue;
+    }
+
+    if (v.payment_status === "Paid") paidCount += 1;
+    else if (v.payment_status === "Partial") partialCount += 1;
+    else if (v.payment_status === "Unpaid") unpaidCount += 1;
+    else if (v.payment_status === "Exempt") exemptCount += 1;
+
+    totalBilled += payable;
+
+    if (paid > 0) {
+      totalCollected += paid;
+    } else if (v.payment_status === "Paid" && !isSettledViaGross) {
+      totalCollected += (v.total_payable_before_due ?? payable) + (v.late_fee_applied ?? 0);
+    }
+
+    if (v.payment_status !== "Paid" && v.payment_status !== "Exempt") {
+      const bal =
+        v.balance_remaining !== undefined && v.balance_remaining !== null
+          ? Math.max(0, v.balance_remaining)
+          : Math.max(0, payable - paid);
+      totalPending += bal;
+    }
+  }
+
+  return {
+    totalVouchers,
+    paidCount,
+    partialCount,
+    unpaidCount,
+    exemptCount,
+    supersededCount,
+    totalBilled: Math.round(totalBilled * 100) / 100,
+    totalCollected: Math.round(totalCollected * 100) / 100,
+    totalPending: Math.round(totalPending * 100) / 100,
+  };
+}
+
+/**
+ * Compute accurate carry-forward arrears for a single student across prior pending vouchers.
+ */
+async function getSingleStudentPendingArrears(
   grNumber: string,
   billingMonth: string
-): Promise<number> {
-  const latestPrior = await FeeVoucher.findOne({
+): Promise<{
+  totalArrears: number;
+  breakdown: IArrearsBreakdownItem[];
+  priorMonths: string[];
+}> {
+  const priorVouchers = await FeeVoucher.find({
     gr_number: grNumber,
     billing_month: { $lt: billingMonth },
   })
     .sort({ billing_month: -1 })
-    .select("payment_status balance_remaining monthly_fee base_fee amount_paid")
+    .select(
+      "voucher_no billing_month voucher_mode payment_status balance_remaining monthly_fee base_fee previous_arrears arrears_amount total_payable amount_paid included_months consolidated_into_voucher_no"
+    )
     .lean();
 
-  if (!latestPrior) return 0;
-  if (
-    latestPrior.payment_status !== "Unpaid" &&
-    latestPrior.payment_status !== "Partial"
-  ) {
-    return 0;
-  }
-  if (
-    latestPrior.balance_remaining !== undefined &&
-    latestPrior.balance_remaining !== null
-  ) {
-    return Math.max(0, latestPrior.balance_remaining);
-  }
-  const fee = latestPrior.monthly_fee || latestPrior.base_fee || 0;
-  const paid = latestPrior.amount_paid || 0;
-  return Math.max(0, fee - paid);
+  return computeNonCompoundingArrears(priorVouchers);
 }
 
 /**
@@ -164,6 +522,7 @@ export const generateMonthlyVouchers = async (
     );
   }
 
+  const voucherMode = parseVoucherMode(options.voucher_mode);
   const userId = options.userId || "SYSTEM-PORTAL";
   const operatorName = options.operatorName || "Portal Administrator";
 
@@ -211,6 +570,7 @@ export const generateMonthlyVouchers = async (
   if (billableStudents.length === 0) {
     return {
       billingMonth,
+      voucherMode,
       totalActiveStudents: activeStudents.length,
       generatedCount: 0,
       skippedCount,
@@ -220,33 +580,32 @@ export const generateMonthlyVouchers = async (
     };
   }
 
-  // Pre-fetch ONLY the single most recent prior voucher per billable student (1 query, no N+1)
-  const billableGrs = billableStudents.map((s) => s.gr_number);
-  const latestPriorList = await FeeVoucher.aggregate([
-    {
-      $match: {
-        gr_number: { $in: billableGrs },
-        billing_month: { $lt: billingMonth },
-      },
-    },
-    { $sort: { gr_number: 1, billing_month: -1 } },
-    {
-      $group: {
-        _id: "$gr_number",
-        latest: { $first: "$$ROOT" },
-      },
-    },
-  ]);
+  // Only load prior pending vouchers when generating in "gross" mode
+  const arrearsMap = new Map<
+    string,
+    { totalArrears: number; breakdown: IArrearsBreakdownItem[]; priorMonths: string[] }
+  >();
+  if (voucherMode === "gross") {
+    const billableGrs = billableStudents.map((s) => s.gr_number);
+    const priorDocs = await FeeVoucher.find({
+      gr_number: { $in: billableGrs },
+      billing_month: { $lt: billingMonth },
+    })
+      .sort({ gr_number: 1, billing_month: -1 })
+      .select(
+        "gr_number voucher_no billing_month voucher_mode payment_status balance_remaining monthly_fee base_fee previous_arrears arrears_amount total_payable amount_paid included_months consolidated_into_voucher_no"
+      )
+      .lean();
 
-  const arrearsMap = new Map<string, number>();
-  for (const row of latestPriorList) {
-    const p = row.latest;
-    if (p.payment_status === "Unpaid" || p.payment_status === "Partial") {
-      const bal =
-        p.balance_remaining !== undefined && p.balance_remaining !== null
-          ? Math.max(0, p.balance_remaining)
-          : Math.max(0, (p.monthly_fee || p.base_fee || 0) - (p.amount_paid || 0));
-      arrearsMap.set(row._id, bal);
+    const grouped = new Map<string, any[]>();
+    for (const doc of priorDocs) {
+      const arr = grouped.get(doc.gr_number) || [];
+      arr.push(doc);
+      grouped.set(doc.gr_number, arr);
+    }
+
+    for (const [gr, list] of grouped.entries()) {
+      arrearsMap.set(gr, computeNonCompoundingArrears(list));
     }
   }
 
@@ -287,7 +646,18 @@ export const generateMonthlyVouchers = async (
     const issue_date = new Date(Date.UTC(year, monthIndex, 1));
     const due_date = new Date(Date.UTC(year, monthIndex, due_day_of_month));
 
-    const previous_arrears = arrearsMap.get(student.gr_number) || 0;
+    const arrearsInfo =
+      voucherMode === "gross"
+        ? arrearsMap.get(student.gr_number) || {
+            totalArrears: 0,
+            breakdown: [],
+            priorMonths: [],
+          }
+        : { totalArrears: 0, breakdown: [], priorMonths: [] };
+    const previous_arrears = arrearsInfo.totalArrears;
+    const included_months = Array.from(
+      new Set([...arrearsInfo.priorMonths, billingMonth])
+    ).sort();
     const total_payable = monthly_fee + previous_arrears;
     totalBilledAmount += total_payable;
 
@@ -300,6 +670,9 @@ export const generateMonthlyVouchers = async (
       section: student.section || "",
       student_type: "Regular",
       billing_month: billingMonth,
+      voucher_mode: voucherMode,
+      included_months,
+      arrears_breakdown: arrearsInfo.breakdown,
       issue_date,
       due_date,
       due_day_of_month,
@@ -321,21 +694,61 @@ export const generateMonthlyVouchers = async (
           timestamp: now,
           user_id: userId,
           action: "VOUCHER_GENERATED",
-          note: `Regular billing for ${billingMonth}. Monthly Fee: PKR ${monthly_fee}. Previous Arrears: PKR ${previous_arrears}. Total Payable: PKR ${total_payable}.`,
+          note: `${voucherMode === "month_only" ? "Specified month only" : "Gross consolidated"} billing for ${billingMonth} (months: ${included_months.join(", ")}). Monthly Fee: PKR ${monthly_fee}. Previous Arrears: PKR ${previous_arrears}. Total Payable: PKR ${total_payable}.`,
         },
       ],
     });
   }
 
   let generatedCount = 0;
+  let insertedDocs: any[] = [];
   try {
-    const inserted = await FeeVoucher.insertMany(docsToInsert, { ordered: false });
-    generatedCount = inserted.length;
+    insertedDocs = await FeeVoucher.insertMany(docsToInsert, { ordered: false });
+    generatedCount = insertedDocs.length;
   } catch (err: any) {
     if (err?.insertedDocs && Array.isArray(err.insertedDocs)) {
-      generatedCount = err.insertedDocs.length;
+      insertedDocs = err.insertedDocs;
+      generatedCount = insertedDocs.length;
     } else {
       throw err;
+    }
+  }
+
+  // Immediately lock/supersede constituent prior vouchers rolled into newly created Gross vouchers
+  // so source vouchers cannot be independently collected alongside the open Gross voucher.
+  if (voucherMode === "gross" && insertedDocs.length > 0) {
+    const bulkLockOps: any[] = [];
+    for (const grossDoc of insertedDocs) {
+      const breakdown = Array.isArray(grossDoc.arrears_breakdown)
+        ? grossDoc.arrears_breakdown
+        : [];
+      for (const item of breakdown) {
+        if (!item?.voucher_no) continue;
+        bulkLockOps.push({
+          updateOne: {
+            filter: {
+              voucher_no: item.voucher_no,
+              gr_number: grossDoc.gr_number,
+              consolidated_into_voucher_no: null,
+              payment_status: { $in: ["Unpaid", "Partial"] },
+            },
+            update: {
+              $set: { consolidated_into_voucher_no: grossDoc.voucher_no },
+              $push: {
+                audit_logs: {
+                  timestamp: now,
+                  user_id: userId,
+                  action: "CONSOLIDATED_INTO_GROSS_VOUCHER",
+                  note: `Locked and rolled into Gross Voucher ${grossDoc.voucher_no} (${grossDoc.billing_month}) by ${operatorName}. Collect against ${grossDoc.voucher_no}.`,
+                },
+              },
+            },
+          },
+        });
+      }
+    }
+    if (bulkLockOps.length > 0) {
+      await FeeVoucher.bulkWrite(bulkLockOps, { ordered: false });
     }
   }
 
@@ -348,10 +761,11 @@ export const generateMonthlyVouchers = async (
       amount: totalBilledAmount,
       operator_name: operatorName,
       operator_id: userId,
-      description: `Monthly billing: ${generatedCount} vouchers generated for ${billingMonth}. Total billed: PKR ${totalBilledAmount} (${exemptCount} exempt, ${skippedCount} skipped).`,
+      description: `Monthly billing (${voucherMode === "month_only" ? "Month Only" : "Gross"}): ${generatedCount} vouchers generated for ${billingMonth}. Total billed: PKR ${totalBilledAmount} (${exemptCount} exempt, ${skippedCount} skipped).`,
       severity: "Success",
       details: {
         billingMonth,
+        voucherMode,
         generatedCount,
         skippedCount,
         exemptCount,
@@ -363,6 +777,7 @@ export const generateMonthlyVouchers = async (
 
   return {
     billingMonth,
+    voucherMode,
     totalActiveStudents: activeStudents.length,
     generatedCount,
     skippedCount,
@@ -448,6 +863,15 @@ export const collectFee = async (
     return {
       success: false,
       message: `Voucher ${voucher.voucher_no} is flagged as Exempt (Orphanage Student). No fee payment is required.`,
+      voucher,
+    };
+  }
+
+  // Prevent duplicate collection on constituent vouchers already consolidated into a Gross voucher
+  if (voucher.consolidated_into_voucher_no) {
+    return {
+      success: false,
+      message: `Voucher ${voucher.voucher_no} has been consolidated into Gross Voucher ${voucher.consolidated_into_voucher_no}. Collect payment against ${voucher.consolidated_into_voucher_no} instead.`,
       voucher,
     };
   }
@@ -582,6 +1006,47 @@ export const collectFee = async (
       );
     }
 
+    // When a Gross voucher is paid in full, mark any consolidated prior unpaid vouchers as settled
+    // so the same earlier pending months cannot be double-collected later.
+    if (
+      newStatus === "Paid" &&
+      updated.voucher_mode !== "month_only" &&
+      Array.isArray(updated.arrears_breakdown) &&
+      updated.arrears_breakdown.length > 0
+    ) {
+      for (const item of updated.arrears_breakdown) {
+        if (!item?.voucher_no) continue;
+        const priorQuery = FeeVoucher.findOne({
+          voucher_no: item.voucher_no,
+          gr_number: updated.gr_number,
+          payment_status: { $in: ["Unpaid", "Partial"] },
+        });
+        if (session) priorQuery.session(session);
+        const priorDoc = await priorQuery;
+        if (priorDoc) {
+          const prevBal = getVoucherRemainingBalance(priorDoc);
+          priorDoc.pre_settlement_balance = prevBal;
+          priorDoc.settled_by_voucher_no = updated.voucher_no;
+          priorDoc.payment_status = "Paid";
+          priorDoc.balance_remaining = 0;
+          priorDoc.receipt_no = receipt_no;
+          priorDoc.payment_date = now;
+          priorDoc.payment_time = payment_time;
+          priorDoc.paid_date = now;
+          priorDoc.recorded_by_name = operatorName;
+          priorDoc.recorded_by_user_id = operatorId;
+          priorDoc.collected_by = operatorName;
+          priorDoc.audit_logs.push({
+            timestamp: now,
+            user_id: operatorId,
+            action: "SETTLED_VIA_GROSS_VOUCHER",
+            note: `Settled as part of gross voucher ${updated.voucher_no} (Receipt ${receipt_no}) by ${operatorName}. Previous balance: PKR ${prevBal}.`,
+          });
+          await priorDoc.save(session ? { session } : undefined);
+        }
+      }
+    }
+
     return updated;
   });
 
@@ -690,96 +1155,13 @@ export const computeVoucherStats = async (billingMonth?: string) => {
   const match: any = {};
   if (billingMonth) match.billing_month = billingMonth;
 
-  const aggregated = await FeeVoucher.aggregate([
-    { $match: match },
-    {
-      $group: {
-        _id: null,
-        totalVouchers: { $sum: 1 },
-        paidCount: {
-          $sum: { $cond: [{ $eq: ["$payment_status", "Paid"] }, 1, 0] },
-        },
-        partialCount: {
-          $sum: { $cond: [{ $eq: ["$payment_status", "Partial"] }, 1, 0] },
-        },
-        unpaidCount: {
-          $sum: { $cond: [{ $eq: ["$payment_status", "Unpaid"] }, 1, 0] },
-        },
-        exemptCount: {
-          $sum: { $cond: [{ $eq: ["$payment_status", "Exempt"] }, 1, 0] },
-        },
-        totalBilled: {
-          $sum: {
-            $ifNull: [
-              "$total_payable",
-              { $ifNull: ["$total_payable_before_due", 0] },
-            ],
-          },
-        },
-        totalCollected: {
-          $sum: {
-            $cond: [
-              { $gt: ["$amount_paid", 0] },
-              "$amount_paid",
-              {
-                $cond: [
-                  { $eq: ["$payment_status", "Paid"] },
-                  {
-                    $add: [
-                      { $ifNull: ["$total_payable_before_due", 0] },
-                      { $ifNull: ["$late_fee_applied", 0] },
-                    ],
-                  },
-                  0,
-                ],
-              },
-            ],
-          },
-        },
-        totalPending: {
-          $sum: {
-            $cond: [
-              { $eq: ["$payment_status", "Paid"] },
-              0,
-              {
-                $ifNull: [
-                  "$balance_remaining",
-                  {
-                    $subtract: [
-                      { $ifNull: ["$total_payable_before_due", 0] },
-                      { $ifNull: ["$amount_paid", 0] },
-                    ],
-                  },
-                ],
-              },
-            ],
-          },
-        },
-      },
-    },
-  ]);
+  const docs = await FeeVoucher.find(match)
+    .select(
+      "payment_status total_payable total_payable_before_due amount_paid balance_remaining late_fee_applied consolidated_into_voucher_no settled_by_voucher_no"
+    )
+    .lean();
 
-  const stats = aggregated[0] || {
-    totalVouchers: 0,
-    paidCount: 0,
-    partialCount: 0,
-    unpaidCount: 0,
-    exemptCount: 0,
-    totalBilled: 0,
-    totalCollected: 0,
-    totalPending: 0,
-  };
-
-  return {
-    totalVouchers: stats.totalVouchers || 0,
-    paidCount: stats.paidCount || 0,
-    partialCount: stats.partialCount || 0,
-    unpaidCount: stats.unpaidCount || 0,
-    exemptCount: stats.exemptCount || 0,
-    totalBilled: stats.totalBilled || 0,
-    totalCollected: stats.totalCollected || 0,
-    totalPending: stats.totalPending || 0,
-  };
+  return summarizeVoucherStats(docs);
 };
 
 /**
@@ -821,7 +1203,41 @@ export const deleteVoucherById = async (
     };
   }
 
-  await FeeVoucher.deleteOne({ _id: existing._id });
+  if (existing.consolidated_into_voucher_no) {
+    return {
+      success: false,
+      statusCode: 409,
+      message: `Cannot delete voucher #${existing.voucher_no} because it is consolidated inside Gross Voucher #${existing.consolidated_into_voucher_no}. Delete #${existing.consolidated_into_voucher_no} first.`,
+      data: null,
+    };
+  }
+
+  await runWithOptionalTransaction(async (session) => {
+    await FeeVoucher.deleteOne(
+      { _id: existing._id },
+      session ? { session } : undefined
+    );
+
+    // Release any constituent prior vouchers locked by this Gross voucher
+    await FeeVoucher.updateMany(
+      {
+        consolidated_into_voucher_no: existing.voucher_no,
+        gr_number: existing.gr_number,
+      },
+      {
+        $set: { consolidated_into_voucher_no: null },
+        $push: {
+          audit_logs: {
+            timestamp: new Date(),
+            user_id: operator?.id || "SYSTEM-PORTAL",
+            action: "GROSS_CONSOLIDATION_RELEASED",
+            note: `Unlocked because Gross Voucher ${existing.voucher_no} was deleted by ${operator?.name || "Portal Administrator"}.`,
+          },
+        },
+      },
+      session ? { session } : undefined
+    );
+  });
 
   await recordAuditEvent({
     action: "VOUCHER_DELETED",
@@ -879,16 +1295,55 @@ export const batchDeleteVouchers = async (
     $or: [
       { payment_status: { $in: ["Paid", "Partial"] } },
       { amount_paid: { $gt: 0 } },
+      { consolidated_into_voucher_no: { $nin: [null, ""] } },
     ],
   });
 
-  const result = await FeeVoucher.deleteMany({
+  const deletableDocs = await FeeVoucher.find({
     $and: [
       targetFilter,
       { payment_status: { $nin: ["Paid", "Partial"] } },
       { $or: [{ amount_paid: 0 }, { amount_paid: { $exists: false } }] },
+      {
+        $or: [
+          { consolidated_into_voucher_no: null },
+          { consolidated_into_voucher_no: "" },
+          { consolidated_into_voucher_no: { $exists: false } },
+        ],
+      },
     ],
-  });
+  })
+    .select("_id voucher_no")
+    .lean();
+
+  const deletableIds = deletableDocs.map((d) => d._id);
+  const deletedVoucherNos = deletableDocs.map((d) => d.voucher_no);
+
+  const result =
+    deletableIds.length > 0
+      ? await runWithOptionalTransaction(async (session) => {
+          const del = await FeeVoucher.deleteMany(
+            { _id: { $in: deletableIds } },
+            session ? { session } : undefined
+          );
+          await FeeVoucher.updateMany(
+            { consolidated_into_voucher_no: { $in: deletedVoucherNos } },
+            {
+              $set: { consolidated_into_voucher_no: null },
+              $push: {
+                audit_logs: {
+                  timestamp: new Date(),
+                  user_id: operator?.id || "SYSTEM-PORTAL",
+                  action: "GROSS_CONSOLIDATION_RELEASED",
+                  note: `Unlocked because consolidating Gross Voucher was batch-deleted by ${operator?.name || "Portal Administrator"}.`,
+                },
+              },
+            },
+            session ? { session } : undefined
+          );
+          return del;
+        })
+      : { deletedCount: 0 };
 
   if (result.deletedCount && result.deletedCount > 0) {
     await recordAuditEvent({
@@ -1012,6 +1467,40 @@ export const reverseFeeCollection = async (
     });
 
     await voucher.save(session ? { session } : undefined);
+
+    // Restore any prior pending vouchers that were settled as part of this gross voucher
+    const settledPriorsQuery = FeeVoucher.find({
+      settled_by_voucher_no: voucher.voucher_no,
+      gr_number: voucher.gr_number,
+    });
+    if (session) settledPriorsQuery.session(session);
+    const settledPriors = await settledPriorsQuery;
+    for (const prior of settledPriors) {
+      const restoredBal =
+        prior.pre_settlement_balance !== null &&
+        prior.pre_settlement_balance !== undefined
+          ? Math.max(0, prior.pre_settlement_balance)
+          : Math.max(
+              0,
+              (prior.total_payable || prior.monthly_fee || 0) - (prior.amount_paid || 0)
+            );
+      prior.payment_status = (prior.amount_paid || 0) > 0 ? "Partial" : "Unpaid";
+      prior.balance_remaining = restoredBal;
+      prior.settled_by_voucher_no = null;
+      prior.pre_settlement_balance = null;
+      prior.receipt_no = null;
+      prior.payment_date = null;
+      prior.payment_time = null;
+      prior.paid_date = null;
+      prior.audit_logs.push({
+        timestamp: now,
+        user_id: operatorId,
+        action: "GROSS_SETTLEMENT_REVERSED",
+        note: `Restored balance PKR ${restoredBal} because gross voucher ${voucher.voucher_no} payment was reversed by ${operatorName}.`,
+      });
+      await prior.save(session ? { session } : undefined);
+    }
+
     return voucher;
   });
 
@@ -1052,6 +1541,8 @@ export const reverseFeeCollection = async (
 export const createSingleVoucher = async (payload: {
   gr_number: string;
   billing_month: string;
+  voucher_mode?: VoucherMode | undefined;
+  pending_months?: string[] | undefined;
   due_date?: string | undefined;
   notes?: string | undefined;
   userId?: string | undefined;
@@ -1060,6 +1551,7 @@ export const createSingleVoucher = async (payload: {
   const rawGr = String(payload.gr_number || "").trim();
   const normalizedGr = normalizeGrNumber(rawGr);
   const billingMonth = String(payload.billing_month || "").trim();
+  const voucherMode = parseVoucherMode(payload.voucher_mode);
 
   if (!rawGr) {
     return { success: false, message: "GR Number is required." };
@@ -1085,7 +1577,7 @@ export const createSingleVoucher = async (payload: {
   if (isOrphanageStudent(student)) {
     return {
       success: false,
-      message: `Orphanage (Ashiana) student ${student.student_name} is permanently fee-exempt. Monthly fee vouchers are strictly not generated for Orphanage students.`,
+      message: `Orphanage student ${student.student_name} is permanently fee-exempt. Monthly fee vouchers are strictly not generated for Orphanage students.`,
     };
   }
 
@@ -1124,10 +1616,52 @@ export const createSingleVoucher = async (payload: {
     dueDay = Math.min(28, Math.max(1, Number(classFee.due_day_of_month)));
   }
 
-  const previous_arrears = await getSingleStudentPreviousArrears(
-    student.gr_number,
-    billingMonth
-  );
+  let previous_arrears = 0;
+  let arrears_breakdown: IArrearsBreakdownItem[] = [];
+  let included_months: string[] = [billingMonth];
+
+  if (voucherMode === "gross") {
+    const rawPendingMonths = Array.isArray(payload.pending_months)
+      ? payload.pending_months
+          .map((m) => String(m || "").trim())
+          .filter(Boolean)
+      : [];
+
+    if (rawPendingMonths.length > 0) {
+      const allExistingForStudent = await FeeVoucher.find({
+        gr_number: student.gr_number,
+      })
+        .select(
+          "voucher_no billing_month voucher_mode payment_status balance_remaining monthly_fee base_fee previous_arrears arrears_amount total_payable amount_paid included_months consolidated_into_voucher_no"
+        )
+        .lean();
+
+      const resolved = resolveExplicitPendingMonths(
+        billingMonth,
+        rawPendingMonths,
+        allExistingForStudent,
+        monthly_fee
+      );
+      if (!resolved.ok) {
+        return { success: false, message: resolved.message };
+      }
+
+      previous_arrears = resolved.previousArrears;
+      arrears_breakdown = resolved.breakdown;
+      included_months = resolved.includedMonths;
+    } else {
+      const pendingInfo = await getSingleStudentPendingArrears(
+        student.gr_number,
+        billingMonth
+      );
+      previous_arrears = pendingInfo.totalArrears;
+      arrears_breakdown = pendingInfo.breakdown;
+      included_months = Array.from(
+        new Set([...pendingInfo.priorMonths, billingMonth])
+      ).sort();
+    }
+  }
+
   const total_payable = monthly_fee + previous_arrears;
 
   const [yearStr, monthStr] = billingMonth.split("-") as [string, string];
@@ -1161,6 +1695,9 @@ export const createSingleVoucher = async (payload: {
     section: student.section || "",
     student_type: "Regular",
     billing_month: billingMonth,
+    voucher_mode: voucherMode,
+    included_months,
+    arrears_breakdown,
     issue_date: new Date(),
     due_date: dueDate,
     due_day_of_month: dueDay,
@@ -1183,12 +1720,44 @@ export const createSingleVoucher = async (payload: {
         timestamp: new Date(),
         user_id: operatorId,
         action: "VOUCHER_CREATED_MANUAL",
-        note: `Single voucher generated manually for ${billingMonth}. Monthly Fee: PKR ${monthly_fee}. Previous Arrears: PKR ${previous_arrears}.`,
+        note: `Single ${voucherMode === "month_only" ? "month-only" : "gross"} voucher generated manually for ${billingMonth} (months: ${included_months.join(", ")}). Monthly Fee: PKR ${monthly_fee}. Previous Arrears: PKR ${previous_arrears}.`,
       },
     ],
   });
 
-  await voucher.save();
+  await runWithOptionalTransaction(async (session) => {
+    await voucher.save(session ? { session } : undefined);
+
+    // Immediately lock/supersede constituent prior vouchers rolled into this Gross voucher
+    if (voucherMode === "gross" && arrears_breakdown.length > 0) {
+      const constituentVoucherNos = arrears_breakdown
+        .map((item) => item.voucher_no)
+        .filter((vno): vno is string => Boolean(vno));
+
+      if (constituentVoucherNos.length > 0) {
+        await FeeVoucher.updateMany(
+          {
+            voucher_no: { $in: constituentVoucherNos },
+            gr_number: student.gr_number,
+            consolidated_into_voucher_no: null,
+            payment_status: { $in: ["Unpaid", "Partial"] },
+          },
+          {
+            $set: { consolidated_into_voucher_no: voucher.voucher_no },
+            $push: {
+              audit_logs: {
+                timestamp: new Date(),
+                user_id: operatorId,
+                action: "CONSOLIDATED_INTO_GROSS_VOUCHER",
+                note: `Locked and rolled into Gross Voucher ${voucher.voucher_no} (${billingMonth}) by ${operatorName}. Collect against ${voucher.voucher_no}.`,
+              },
+            },
+          },
+          session ? { session } : undefined
+        );
+      }
+    }
+  });
 
   await recordAuditEvent({
     action: "VOUCHER_GENERATED",
@@ -1330,5 +1899,98 @@ export const fetchReceipts = async (params: {
     page,
     totalPages: Math.ceil(vTotal / limit) || 1,
     count: mapped.length,
+  };
+};
+
+/**
+ * Read-only preview of a student's pending unpaid/partial months and already-paid months
+ * so the UI can cleanly issue either a Specified Month Only or Gross Consolidated voucher.
+ */
+export const getStudentPendingMonthsSummary = async (grNumber: string) => {
+  const rawGr = String(grNumber || "").trim();
+  const normalizedGr = normalizeGrNumber(rawGr);
+
+  const student = await Student.findOne({
+    gr_number: { $in: [rawGr, normalizedGr] },
+  })
+    .select("gr_number student_name father_name class_name monthly_fee student_type fee_exempt status")
+    .lean();
+
+  if (!student) {
+    return {
+      success: false,
+      message: `Student with GR #${rawGr} not found.`,
+    };
+  }
+
+  let monthlyFee = Number(student.monthly_fee) || 0;
+  if (monthlyFee <= 0) {
+    const classFee = await FeeStructure.findOne({
+      class_name: {
+        $regex: `^${escapeRegex(student.class_name.trim())}$`,
+        $options: "i",
+      },
+    })
+      .select("monthly_tuition_fee")
+      .lean();
+    if (classFee) {
+      monthlyFee = Number(classFee.monthly_tuition_fee) || 0;
+    }
+  }
+
+  const allVouchers = await FeeVoucher.find({ gr_number: student.gr_number })
+    .sort({ billing_month: 1 })
+    .select(
+      "voucher_no billing_month voucher_mode payment_status balance_remaining monthly_fee base_fee previous_arrears arrears_amount total_payable amount_paid included_months consolidated_into_voucher_no"
+    )
+    .lean();
+
+  const unpaidVouchers = allVouchers
+    .filter(
+      (v) =>
+        !v.consolidated_into_voucher_no &&
+        (v.payment_status === "Unpaid" || v.payment_status === "Partial")
+    )
+    .map((v) => ({
+      billing_month: v.billing_month,
+      voucher_no: v.voucher_no,
+      voucher_mode: v.voucher_mode || "gross",
+      payment_status: v.payment_status,
+      balance_remaining: getVoucherRemainingBalance(v),
+      included_months:
+        Array.isArray(v.included_months) && v.included_months.length > 0
+          ? v.included_months
+          : [v.billing_month],
+    }));
+
+  const paidOrExemptMonthSet = new Set<string>();
+  const coveredUnpaidMonthSet = new Set<string>();
+  for (const v of allVouchers) {
+    if (v.consolidated_into_voucher_no) continue;
+    const months =
+      Array.isArray(v.included_months) && v.included_months.length > 0
+        ? v.included_months
+        : [v.billing_month];
+    if (v.payment_status === "Paid" || v.payment_status === "Exempt") {
+      for (const m of months) paidOrExemptMonthSet.add(m);
+    } else if (v.payment_status === "Unpaid" || v.payment_status === "Partial") {
+      for (const m of months) coveredUnpaidMonthSet.add(m);
+    }
+  }
+
+  return {
+    success: true,
+    student: {
+      gr_number: student.gr_number,
+      student_name: student.student_name,
+      father_name: student.father_name,
+      class_name: student.class_name,
+      monthly_fee: monthlyFee,
+      status: student.status,
+      isOrphanage: isOrphanageStudent(student),
+    },
+    unpaidVouchers,
+    paidOrExemptMonths: Array.from(paidOrExemptMonthSet).sort(),
+    coveredUnpaidMonths: Array.from(coveredUnpaidMonthSet).sort(),
   };
 };

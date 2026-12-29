@@ -346,8 +346,18 @@ export const getStudentFeeLedger = async (idOrGr) => {
         const fee = v.monthly_fee || v.base_fee || 0;
         const arrears = v.previous_arrears || v.arrears_amount || 0;
         const payable = v.total_payable || v.total_payable_before_due || (fee + arrears);
-        const paid = v.amount_paid !== undefined ? v.amount_paid : (v.payment_status === "Paid" ? payable : 0);
-        totalBilled += fee;
+        // Avoid double-counting settled prior vouchers: use actual amount_paid (never payable fallback when settled_by_voucher_no is set)
+        const isSettledViaGross = Boolean(v.settled_by_voucher_no);
+        const paid = v.amount_paid !== undefined && v.amount_paid !== null
+            ? v.amount_paid
+            : v.payment_status === "Paid" && !isSettledViaGross
+                ? payable
+                : 0;
+        // Count this voucher's own month tuition PLUS any unbilled prior pending months (voucher_no == null)
+        const unbilledArrears = Array.isArray(v.arrears_breakdown)
+            ? v.arrears_breakdown.reduce((acc, item) => (!item?.voucher_no ? acc + (Number(item?.amount) || 0) : acc), 0)
+            : 0;
+        totalBilled += fee + unbilledArrears;
         totalPaid += paid;
     }
     const currentBalanceDue = Math.max(0, totalBilled - totalPaid);

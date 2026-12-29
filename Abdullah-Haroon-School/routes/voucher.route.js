@@ -1,5 +1,5 @@
 import express from "express";
-import { generateVouchersHandler, listVouchersHandler, collectFeeHandler, voucherStatsHandler, deleteVoucherHandler, batchDeleteVouchersHandler, reverseFeeHandler, createSingleVoucherHandler, listReceiptsHandler, } from "../controllers/voucher.controller.js";
+import { generateVouchersHandler, listVouchersHandler, collectFeeHandler, voucherStatsHandler, deleteVoucherHandler, batchDeleteVouchersHandler, reverseFeeHandler, createSingleVoucherHandler, listReceiptsHandler, getStudentPendingMonthsHandler, } from "../controllers/voucher.controller.js";
 import { requireRole } from "../middleware/security.middleware.js";
 const router = express.Router();
 // Step 3: One-Click Bulk Monthly Voucher Generation (Admin & Cashier)
@@ -12,6 +12,8 @@ router.get("/list", listVouchersHandler);
 router.post("/collect", collectFeeHandler);
 // Payment reversal / refund (Separation of Duties: Admin ONLY)
 router.post("/reverse", requireRole("admin"), reverseFeeHandler);
+// Pending months preview for single/gross voucher issuance (Admin & Cashier)
+router.get("/pending-months", getStudentPendingMonthsHandler);
 // Receipts listing
 router.get("/receipts", listReceiptsHandler);
 // Aggregate stats (Billed, Collected, Pending, Exempt)

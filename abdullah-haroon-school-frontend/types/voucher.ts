@@ -2,6 +2,14 @@
  * Voucher and billing TypeScript interfaces matching official specification
  */
 
+export type VoucherMode = "month_only" | "gross";
+
+export interface ArrearsBreakdownItem {
+  billing_month: string;
+  voucher_no?: string | null;
+  amount: number;
+}
+
 export interface FeeVoucherRecord {
   _id: string;
   voucher_no: string;          // VCH-YYYYMM-XXX
@@ -12,7 +20,12 @@ export interface FeeVoucherRecord {
   class_name: string;
   section?: string;
   student_type: "Regular" | "Orphanage" | string;
-  billing_month: string;       // e.g. "2024-10" or "Oct 2024"
+  billing_month: string;       // e.g. "2026-12"
+  voucher_mode?: VoucherMode;
+  included_months?: string[];
+  arrears_breakdown?: ArrearsBreakdownItem[];
+  consolidated_into_voucher_no?: string | null;
+  settled_by_voucher_no?: string | null;
   issue_date?: string;
   due_date?: string;
   due_day_of_month?: number;
@@ -47,6 +60,7 @@ export interface VoucherStatsData {
   partialCount?: number;
   unpaidCount: number;
   exemptCount: number;
+  supersededCount?: number;
   totalBilled: number;
   totalCollected: number;
   totalPending: number;
@@ -54,12 +68,37 @@ export interface VoucherStatsData {
 
 export interface VoucherGenerationResult {
   billingMonth: string;
+  voucherMode?: VoucherMode;
   totalActiveStudents: number;
   generatedCount: number;
   skippedCount: number;
   exemptCount: number;
   regularCount: number;
   totalBilledAmount: number;
+}
+
+export interface StudentPendingMonthsResponse {
+  success: boolean;
+  message?: string;
+  student?: {
+    gr_number: string;
+    student_name: string;
+    father_name: string;
+    class_name: string;
+    monthly_fee: number;
+    status: string;
+    isOrphanage: boolean;
+  };
+  unpaidVouchers?: Array<{
+    billing_month: string;
+    voucher_no: string;
+    voucher_mode: VoucherMode;
+    payment_status: "Unpaid" | "Partial";
+    balance_remaining: number;
+    included_months?: string[];
+  }>;
+  paidOrExemptMonths?: string[];
+  coveredUnpaidMonths?: string[];
 }
 
 export interface CollectFeePayload {

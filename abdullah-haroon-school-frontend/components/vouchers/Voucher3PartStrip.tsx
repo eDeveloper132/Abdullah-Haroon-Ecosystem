@@ -8,12 +8,34 @@ interface Voucher3PartStripProps {
   voucher: FeeVoucherRecord;
 }
 
+function formatShortMonth(ym: string): string {
+  const parts = String(ym || "").split("-");
+  if (parts.length !== 2) return ym;
+  const year = Number(parts[0]);
+  const monthIdx = Number(parts[1]) - 1;
+  if (!Number.isFinite(year) || monthIdx < 0 || monthIdx > 11) return ym;
+  return new Date(Date.UTC(year, monthIdx, 1)).toLocaleDateString("en-GB", {
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
 const VoucherSingleCopy: React.FC<{
   copyTitle: "BANK COPY" | "SCHOOL COPY" | "STUDENT COPY";
   voucher: FeeVoucherRecord;
 }> = ({ copyTitle, voucher }) => {
   const isOrphanage =
     voucher.student_type?.toLowerCase() === "orphanage" || voucher.payment_status === "Exempt";
+  const includedMonths =
+    Array.isArray(voucher.included_months) && voucher.included_months.length > 0
+      ? voucher.included_months
+      : [voucher.billing_month];
+  const isMonthOnly = voucher.voucher_mode === "month_only";
+  const isMultiMonthGross = !isMonthOnly && includedMonths.length > 1;
+  const breakdown = Array.isArray(voucher.arrears_breakdown)
+    ? voucher.arrears_breakdown
+    : [];
 
   const issueDateFormatted = voucher.issue_date
     ? new Date(voucher.issue_date).toLocaleDateString("en-GB", {
@@ -59,8 +81,21 @@ const VoucherSingleCopy: React.FC<{
           </div>
           <div className="text-right">
             <span className="text-slate-500 print:text-black">Month:</span>{" "}
-            <span className="font-bold text-slate-800 print:text-black">{voucher.billing_month}</span>
+            <span className="font-bold text-slate-800 print:text-black">
+              {formatShortMonth(voucher.billing_month)}
+            </span>
           </div>
+          {isMultiMonthGross ? (
+            <div className="col-span-2 text-[9.5px] bg-purple-50 text-purple-900 border border-purple-200 rounded px-1.5 py-0.5 print:bg-white print:border-black print:text-black">
+              <span className="font-bold uppercase">Gross ({includedMonths.length} Months):</span>{" "}
+              {includedMonths.map(formatShortMonth).join(", ")}
+            </div>
+          ) : isMonthOnly ? (
+            <div className="col-span-2 text-[9.5px] bg-blue-50 text-blue-900 border border-blue-200 rounded px-1.5 py-0.5 print:bg-white print:border-black print:text-black">
+              <span className="font-bold uppercase">Specified Month Only:</span>{" "}
+              {formatShortMonth(voucher.billing_month)}
+            </div>
+          ) : null}
           <div>
             <span className="text-slate-500 print:text-black">Issue Date:</span>{" "}
             <span className="font-medium text-slate-700 print:text-black">{issueDateFormatted}</span>
@@ -114,11 +149,23 @@ const VoucherSingleCopy: React.FC<{
         {/* Itemized Financial Breakdown (No late fees, zero penalty) */}
         <div className="py-2 space-y-1 text-[10.5px]">
           <div className="flex justify-between">
-            <span className="text-slate-600 print:text-black">Monthly Tuition Fee:</span>
+            <span className="text-slate-600 print:text-black">
+              Monthly Tuition ({formatShortMonth(voucher.billing_month)}):
+            </span>
             <span className="font-mono font-semibold">
               {isOrphanage ? "Rs. 0 (Exempt)" : formatCurrency(voucher.monthly_fee ?? voucher.base_fee)}
             </span>
           </div>
+          {!isOrphanage && breakdown.length > 0 && (
+            <div className="pl-2 border-l-2 border-slate-200 print:border-black space-y-0.5 text-[9.5px] text-slate-600 print:text-black">
+              {breakdown.map((item) => (
+                <div key={`${item.billing_month}-${item.voucher_no || "unbilled"}`} className="flex justify-between">
+                  <span>Pending {formatShortMonth(item.billing_month)}:</span>
+                  <span className="font-mono">{formatCurrency(item.amount)}</span>
+                </div>
+              ))}
+            </div>
+          )}
           <div className="flex justify-between">
             <span className="text-slate-600 print:text-black">Previous Outstanding Arrears:</span>
             <span className="font-mono font-semibold text-rose-600 print:text-black">
@@ -127,7 +174,9 @@ const VoucherSingleCopy: React.FC<{
           </div>
 
           <div className="flex justify-between pt-1 border-t border-slate-200 print:border-black font-bold">
-            <span className="text-slate-900 print:text-black">Total Net Payable:</span>
+            <span className="text-slate-900 print:text-black">
+              {isMultiMonthGross ? "Gross Total Payable:" : "Total Net Payable:"}
+            </span>
             <span className="font-mono text-emerald-700 print:text-black font-bold text-xs">
               {isOrphanage ? "Rs. 0" : formatCurrency(voucher.total_payable ?? voucher.total_payable_before_due)}
             </span>

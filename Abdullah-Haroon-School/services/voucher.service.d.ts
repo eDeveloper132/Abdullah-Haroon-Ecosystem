@@ -1,7 +1,8 @@
 import mongoose from "mongoose";
-import { type IFeeVoucher } from "../models/voucher.model.js";
+import { type IFeeVoucher, type VoucherMode, type IArrearsBreakdownItem } from "../models/voucher.model.js";
 export interface GenerateVouchersOptions {
     billingMonth?: string | undefined;
+    voucher_mode?: VoucherMode | undefined;
     dueDayOverride?: number | undefined;
     userId?: string | undefined;
     operatorName?: string | undefined;
@@ -17,6 +18,7 @@ export interface FetchVouchersParams {
 }
 export interface VoucherGenerationResult {
     billingMonth: string;
+    voucherMode: VoucherMode;
     totalActiveStudents: number;
     generatedCount: number;
     skippedCount: number;
@@ -42,6 +44,87 @@ export interface CollectFeeResult {
  * Format current Asia/Karachi date to YYYY-MM
  */
 export declare const getCurrentBillingMonth: () => string;
+export declare function parseVoucherMode(raw: unknown): VoucherMode;
+/** @deprecated Use parseVoucherMode for strict validation */
+export declare const normalizeVoucherMode: typeof parseVoucherMode;
+/**
+ * Computes accurate non-compounding prior arrears from a student's prior vouchers
+ * sorted newest -> oldest (billing_month DESC):
+ * - Skips any voucher already consolidated into a newer gross voucher.
+ * - Accumulates consecutive `month_only` unpaid/partial vouchers without missing earlier pending months.
+ * - Stops at the first active `gross` (or legacy carry-forward) voucher because it already rolls up earlier months.
+ */
+export declare function computeNonCompoundingArrears(priorVouchersDesc: Array<{
+    voucher_no?: string;
+    billing_month: string;
+    voucher_mode?: string;
+    payment_status?: string;
+    balance_remaining?: number | null;
+    monthly_fee?: number;
+    base_fee?: number;
+    previous_arrears?: number;
+    arrears_amount?: number;
+    total_payable?: number;
+    amount_paid?: number;
+    included_months?: string[];
+    consolidated_into_voucher_no?: string | null;
+}>): {
+    totalArrears: number;
+    breakdown: IArrearsBreakdownItem[];
+    priorMonths: string[];
+};
+/**
+ * Pure overlap-safe validator and calculator for explicit `pending_months` selection in Gross mode.
+ * Prevents double-counting months already embedded in a prior Gross voucher's `included_months`
+ * and prevents re-billing any Paid, Exempt, or superseded month.
+ */
+export declare function resolveExplicitPendingMonths(primaryMonth: string, rawSelectedMonths: string[], existingStudentVouchers: Array<{
+    voucher_no?: string;
+    billing_month: string;
+    voucher_mode?: string;
+    payment_status?: string;
+    balance_remaining?: number | null;
+    monthly_fee?: number;
+    base_fee?: number;
+    previous_arrears?: number;
+    arrears_amount?: number;
+    total_payable?: number;
+    amount_paid?: number;
+    included_months?: string[];
+    consolidated_into_voucher_no?: string | null;
+}>, lockedMonthlyFee: number): {
+    ok: true;
+    previousArrears: number;
+    breakdown: IArrearsBreakdownItem[];
+    includedMonths: string[];
+} | {
+    ok: false;
+    message: string;
+};
+/**
+ * Pure deduplicated voucher statistics calculator (excludes superseded vouchers' rolled-over
+ * balances so Gross vouchers and constituent source vouchers never double-count).
+ */
+export declare function summarizeVoucherStats(vouchers: Array<{
+    payment_status?: string;
+    total_payable?: number;
+    total_payable_before_due?: number;
+    amount_paid?: number;
+    balance_remaining?: number | null;
+    late_fee_applied?: number;
+    consolidated_into_voucher_no?: string | null;
+    settled_by_voucher_no?: string | null;
+}>): {
+    totalVouchers: number;
+    paidCount: number;
+    partialCount: number;
+    unpaidCount: number;
+    exemptCount: number;
+    supersededCount: number;
+    totalBilled: number;
+    totalCollected: number;
+    totalPending: number;
+};
 /**
  * One-Click Bulk Monthly Voucher Generation
  * - Strict YYYY-MM billing month validation
@@ -84,14 +167,15 @@ export declare const fetchVouchers: (params?: FetchVouchersParams) => Promise<{
  * Aggregate voucher statistics for a billing month in a single $group pipeline
  */
 export declare const computeVoucherStats: (billingMonth?: string) => Promise<{
-    totalVouchers: any;
-    paidCount: any;
-    partialCount: any;
-    unpaidCount: any;
-    exemptCount: any;
-    totalBilled: any;
-    totalCollected: any;
-    totalPending: any;
+    totalVouchers: number;
+    paidCount: number;
+    partialCount: number;
+    unpaidCount: number;
+    exemptCount: number;
+    supersededCount: number;
+    totalBilled: number;
+    totalCollected: number;
+    totalPending: number;
 }>;
 /**
  * Delete an UNPAID voucher by MongoDB ID or Voucher Number.
@@ -169,6 +253,8 @@ export declare const reverseFeeCollection: (target: string, options?: {
 export declare const createSingleVoucher: (payload: {
     gr_number: string;
     billing_month: string;
+    voucher_mode?: VoucherMode | undefined;
+    pending_months?: string[] | undefined;
     due_date?: string | undefined;
     notes?: string | undefined;
     userId?: string | undefined;
@@ -211,7 +297,7 @@ export declare const fetchReceipts: (params?: {
 } | {
     data: {
         _id: mongoose.Types.ObjectId;
-        receipt_no: string | undefined;
+        receipt_no: string | null | undefined;
         voucher_no: string;
         gr_number: string;
         student_name: string;
@@ -227,5 +313,39 @@ export declare const fetchReceipts: (params?: {
     page: number;
     totalPages: number;
     count: number;
+}>;
+/**
+ * Read-only preview of a student's pending unpaid/partial months and already-paid months
+ * so the UI can cleanly issue either a Specified Month Only or Gross Consolidated voucher.
+ */
+export declare const getStudentPendingMonthsSummary: (grNumber: string) => Promise<{
+    success: boolean;
+    message: string;
+    student?: never;
+    unpaidVouchers?: never;
+    paidOrExemptMonths?: never;
+    coveredUnpaidMonths?: never;
+} | {
+    message?: never;
+    success: boolean;
+    student: {
+        gr_number: string;
+        student_name: string;
+        father_name: string;
+        class_name: string;
+        monthly_fee: number;
+        status: string;
+        isOrphanage: boolean;
+    };
+    unpaidVouchers: {
+        billing_month: string;
+        voucher_no: string;
+        voucher_mode: VoucherMode;
+        payment_status: "Exempt" | "Paid" | "Partial" | "Unpaid";
+        balance_remaining: number;
+        included_months: string[];
+    }[];
+    paidOrExemptMonths: string[];
+    coveredUnpaidMonths: string[];
 }>;
 //# sourceMappingURL=voucher.service.d.ts.map

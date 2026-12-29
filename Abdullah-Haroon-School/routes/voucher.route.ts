@@ -9,6 +9,7 @@ import {
   reverseFeeHandler,
   createSingleVoucherHandler,
   listReceiptsHandler,
+  getStudentPendingMonthsHandler,
 } from "../controllers/voucher.controller.js";
 import { requireRole } from "../middleware/security.middleware.js";
 
@@ -28,6 +29,9 @@ router.post("/collect", collectFeeHandler);
 
 // Payment reversal / refund (Separation of Duties: Admin ONLY)
 router.post("/reverse", requireRole("admin"), reverseFeeHandler);
+
+// Pending months preview for single/gross voucher issuance (Admin & Cashier)
+router.get("/pending-months", getStudentPendingMonthsHandler);
 
 // Receipts listing
 router.get("/receipts", listReceiptsHandler);

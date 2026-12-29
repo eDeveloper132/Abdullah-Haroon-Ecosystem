@@ -250,7 +250,21 @@ export const VoucherTable: React.FC<VoucherTableProps> = ({
                       <td className="py-2.5 px-3 font-medium text-emerald-800">
                         {v.class_name}
                       </td>
-                      <td className="py-2.5 px-3 font-mono text-slate-600">{v.billing_month}</td>
+                      <td className="py-2.5 px-3 font-mono text-slate-600">
+                        <div>{v.billing_month}</div>
+                        {v.voucher_mode === "month_only" ? (
+                          <span className="inline-block mt-0.5 px-1.5 py-0.2 rounded bg-blue-50 text-blue-700 border border-blue-200 text-[9px] font-sans font-bold uppercase">
+                            Month Only
+                          </span>
+                        ) : Array.isArray(v.included_months) && v.included_months.length > 1 ? (
+                          <span
+                            title={`Months: ${v.included_months.join(", ")}`}
+                            className="inline-block mt-0.5 px-1.5 py-0.2 rounded bg-purple-50 text-purple-700 border border-purple-200 text-[9px] font-sans font-bold uppercase"
+                          >
+                            Gross ({v.included_months.length}m)
+                          </span>
+                        ) : null}
+                      </td>
                       <td className="py-2.5 px-3 font-mono">
                         {v.payment_status === "Exempt" ? "Exempt" : formatCurrency(monthlyFee)}
                       </td>
@@ -267,19 +281,30 @@ export const VoucherTable: React.FC<VoucherTableProps> = ({
                         {balRemaining > 0 ? formatCurrency(balRemaining) : (v.payment_status === "Paid" ? "Rs. 0" : "—")}
                       </td>
                       <td className="py-2.5 px-3">
-                        <span
-                          className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
-                            v.payment_status === "Paid"
-                              ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
-                              : v.payment_status === "Partial"
-                              ? "bg-amber-100 text-amber-800 border border-amber-200"
-                              : v.payment_status === "Exempt"
-                              ? "bg-purple-100 text-purple-800 border border-purple-200"
-                              : "bg-rose-100 text-rose-800 border border-rose-200"
-                          }`}
-                        >
-                          {v.payment_status}
-                        </span>
+                        <div className="flex flex-col items-start gap-1">
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                              v.consolidated_into_voucher_no && v.payment_status !== "Paid"
+                                ? "bg-indigo-100 text-indigo-800 border border-indigo-200"
+                                : v.payment_status === "Paid"
+                                ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
+                                : v.payment_status === "Partial"
+                                ? "bg-amber-100 text-amber-800 border border-amber-200"
+                                : v.payment_status === "Exempt"
+                                ? "bg-purple-100 text-purple-800 border border-purple-200"
+                                : "bg-rose-100 text-rose-800 border border-rose-200"
+                            }`}
+                          >
+                            {v.consolidated_into_voucher_no && v.payment_status !== "Paid"
+                              ? "Consolidated"
+                              : v.payment_status}
+                          </span>
+                          {v.consolidated_into_voucher_no && (
+                            <span className="text-[9px] font-mono text-indigo-700">
+                              → {v.consolidated_into_voucher_no}
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="py-2.5 px-3 text-right">
                         <div className="inline-flex items-center gap-1.5">
@@ -306,15 +331,16 @@ export const VoucherTable: React.FC<VoucherTableProps> = ({
                             </svg>
                           </button>
 
-                          {(v.payment_status === "Unpaid" || v.payment_status === "Partial") && (
-                            <button
-                              onClick={() => onSelectVoucherForCollect(v)}
-                              title="Collect Fee & Issue Official Receipt"
-                              className="hidden sm:inline-flex px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-[11px] transition-all cursor-pointer shadow-2xs"
-                            >
-                              Collect
-                            </button>
-                          )}
+                          {(v.payment_status === "Unpaid" || v.payment_status === "Partial") &&
+                            !v.consolidated_into_voucher_no && (
+                              <button
+                                onClick={() => onSelectVoucherForCollect(v)}
+                                title="Collect Fee & Issue Official Receipt"
+                                className="hidden sm:inline-flex px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-[11px] transition-all cursor-pointer shadow-2xs"
+                              >
+                                Collect
+                              </button>
+                            )}
 
                           {onViewLedger && (
                             <button
@@ -328,7 +354,7 @@ export const VoucherTable: React.FC<VoucherTableProps> = ({
                             </button>
                           )}
 
-                          {onDeleteVoucher && (
+                          {onDeleteVoucher && !v.consolidated_into_voucher_no && (
                             <button
                               onClick={() => onDeleteVoucher(v._id, v.voucher_no, v.student_name)}
                               disabled={deletingId === v._id}
@@ -376,13 +402,14 @@ export const VoucherTable: React.FC<VoucherTableProps> = ({
         actions={
           drawerVoucher && (
             <div className="w-full grid grid-cols-2 gap-2">
-              {(drawerVoucher.payment_status === "Unpaid" || drawerVoucher.payment_status === "Partial") && (
-                <button
-                  onClick={() => {
-                    const v = drawerVoucher;
-                    setDrawerVoucher(null);
-                    onSelectVoucherForCollect(v);
-                  }}
+              {(drawerVoucher.payment_status === "Unpaid" || drawerVoucher.payment_status === "Partial") &&
+                !drawerVoucher.consolidated_into_voucher_no && (
+                  <button
+                    onClick={() => {
+                      const v = drawerVoucher;
+                      setDrawerVoucher(null);
+                      onSelectVoucherForCollect(v);
+                    }}
                   className="w-full px-3 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-xs active:scale-95 col-span-2"
                 >
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -438,7 +465,7 @@ export const VoucherTable: React.FC<VoucherTableProps> = ({
                 </button>
               )}
 
-              {onDeleteVoucher && (
+              {onDeleteVoucher && !drawerVoucher.consolidated_into_voucher_no && (
                 <button
                   onClick={() => {
                     const v = drawerVoucher;
