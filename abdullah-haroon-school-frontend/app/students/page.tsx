@@ -15,12 +15,18 @@ import { StudentDatabaseView } from "../../components/student-upload/StudentData
 import { EditStudentModal } from "../../components/students/EditStudentModal";
 import { StudentLedgerModal } from "../../components/students/StudentLedgerModal";
 import { useAuth } from "../../components/common/AuthProvider";
-import { canMutateStudents } from "../../utils/rbac";
+import {
+  canMutateStudents,
+  canViewStudentFinancials,
+  canExportStudents,
+} from "../../utils/rbac";
 
 export default function StudentsRecordsPage() {
   const { user } = useAuth();
   const canEdit = canMutateStudents(user?.role);
-  const canViewLedger = user?.role === "admin" || user?.role === "cashier" || user?.role === "staff";
+  const showFinancials = canViewStudentFinancials(user?.role);
+  const canExport = canExportStudents(user?.role);
+  const canViewLedger = user?.role === "admin" || user?.role === "cashier";
   const [students, setStudents] = useState<StudentRecord[]>([]);
   const [total, setTotal] = useState<number>(0);
   const [page, setPage] = useState<number>(1);
@@ -142,8 +148,12 @@ export default function StudentsRecordsPage() {
     <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
       {/* Top Header & Breadcrumb */}
       <PageHeader
-        title="Student Master & Admissions Ledger"
-        subtitle="Manage official student registrations, individual locked monthly fees, lifecycle states (Active vs. Left), and financial ledgers."
+        title={showFinancials ? "Student Master & Admissions Ledger" : "Student Academic Roster"}
+        subtitle={
+          showFinancials
+            ? "Manage official student registrations, individual locked monthly fees, lifecycle states (Active vs. Left), and financial ledgers."
+            : "Read-only academic student roster by class and enrollment status for classroom roll call and parent coordination."
+        }
         breadcrumbs={[
           { label: "Dashboard", href: "/" },
           { label: "Students", href: "/students" },
@@ -168,6 +178,8 @@ export default function StudentsRecordsPage() {
       <StudentDatabaseView
         readOnly={!canEdit}
         canViewLedger={canViewLedger}
+        hideFinancials={!showFinancials}
+        canExport={canExport}
         students={students}
         total={total}
         page={page}

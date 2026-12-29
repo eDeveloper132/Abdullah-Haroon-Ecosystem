@@ -87,13 +87,19 @@ const PAGE_ROLE_RULES: Array<{ match: (pathname: string) => boolean; roles: read
   // Student roster view (Admin, Staff, Cashier read-only, Teacher read-only)
   { match: (p) => p === "/students" || p.startsWith("/students/"), roles: ["admin", "staff", "cashier", "teacher"] },
 
-  // Fee structures & upload (Admin & Cashier)
+  // Fee structure upload/mutations (Admin only)
   {
     match: (p) =>
-      p === "/fees" ||
-      p.startsWith("/fees/") ||
+      p === "/fees/upload" ||
+      p.startsWith("/fees/upload/") ||
       p === "/fee-upload" ||
       p.startsWith("/fee-upload/"),
+    roles: ["admin"],
+  },
+
+  // Fee structures directory (Admin full, Cashier read-only)
+  {
+    match: (p) => p === "/fees" || p.startsWith("/fees/"),
     roles: ["admin", "cashier"],
   },
 
@@ -146,8 +152,32 @@ export function canAccessProxyEndpoint(
 
   switch (normalized) {
     case "cashier":
-      if (topSegment === "vouchers" || topSegment === "fee" || topSegment === "accounts") {
-        return true;
+      // Vouchers: Cashier can view, generate, create single, and collect — Admin ONLY reverses/deletes
+      if (topSegment === "vouchers") {
+        if (isRead) return true;
+        if (upperMethod === "POST") {
+          return (
+            cleanSub === "generate" ||
+            cleanSub === "create-single" ||
+            cleanSub === "collect"
+          );
+        }
+        return false;
+      }
+      // Fee structures: Cashier is read-only reference (Admin ONLY edits/uploads/deletes)
+      if (topSegment === "fee") {
+        return isRead && (cleanSub === "list" || cleanSub === "stats");
+      }
+      // Accounts: Cashier can view overview/salaries/expenses, disburse approved salaries, add/pay expenses
+      // Admin ONLY generates payroll slips or deletes expenses
+      if (topSegment === "accounts") {
+        if (isRead) return true;
+        if (upperMethod === "POST") {
+          if (cleanSub === "expenses") return true;
+          if (/^expenses\/[^/]+\/pay$/i.test(cleanSub)) return true;
+          if (/^salaries\/[^/]+\/disburse$/i.test(cleanSub)) return true;
+        }
+        return false;
       }
       // Cashiers can read student records, stats, and fee ledgers, but cannot mutate student master data
       if (topSegment === "data" && isRead) {
@@ -156,7 +186,7 @@ export function canAccessProxyEndpoint(
       return false;
 
     case "teacher":
-      // Teachers can mark and view student attendance, and view student roster (read-only)
+      // Teachers can mark and view student attendance, and view student roster (read-only, academic fields only)
       if (topSegment === "student-attendance") {
         return true;
       }
@@ -166,7 +196,7 @@ export function canAccessProxyEndpoint(
       return false;
 
     case "student": {
-      // Students can ONLY view their own bound GR number fee ledger and the official class fee schedule
+      // Students can ONLY view their own bound GR number fee ledger, own monthly attendance, and official class fee list
       if (topSegment === "data" && isRead) {
         const match = /^students\/([^/]+)\/ledger$/i.exec(subPath.replace(/^\/+|\/+$/g, ""));
         if (!match || !match[1]) return false;
@@ -179,6 +209,9 @@ export function canAccessProxyEndpoint(
           return false;
         }
         return requestedGr.toLowerCase() === bound.toLowerCase();
+      }
+      if (topSegment === "student-attendance" && isRead && cleanSub === "monthly-summary") {
+        return typeof boundGrNumber === "string" && boundGrNumber.trim().length > 0;
       }
       if (topSegment === "fee" && isRead && (cleanSub === "list" || cleanSub === "stats")) {
         return true;
@@ -204,4 +237,26 @@ export function canAccessProxyEndpoint(
 export function canMutateStudents(role: unknown): boolean {
   const normalized = normalizeRole(role);
   return normalized === "admin" || normalized === "staff";
+}
+
+export function canViewStudentFinancials(role: unknown): boolean {
+  const normalized = normalizeRole(role);
+  return normalized === "admin" || normalized === "staff" || normalized === "cashier";
+}
+
+export function canExportStudents(role: unknown): boolean {
+  const normalized = normalizeRole(role);
+  return normalized === "admin" || normalized === "staff";
+}
+
+export function canMutateFees(role: unknown): boolean {
+  return normalizeRole(role) === "admin";
+}
+
+export function canManageVoucherDestructive(role: unknown): boolean {
+  return normalizeRole(role) === "admin";
+}
+
+export function canManageExecutiveAccounts(role: unknown): boolean {
+  return normalizeRole(role) === "admin";
 }

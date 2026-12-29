@@ -121,15 +121,15 @@ app.use(
   uploadDataRouter
 );
 
-// Fee structure routes (Admin & Cashier full; Student GET /list or /stats only)
+// Fee structure routes (Admin full; Cashier & Student GET /list or /stats only)
 app.use(
   "/api/fee",
   requireActiveOperator,
   requireRoleByMethod(
     ["admin", "cashier", "student"],
-    ["admin", "cashier"],
+    ["admin"],
     (req) => {
-      if (req.operator?.role === "student") {
+      if (req.operator?.role === "student" || req.operator?.role === "cashier") {
         return /^\/(list|stats)\/?$/i.test(req.path);
       }
       return true;
@@ -170,11 +170,23 @@ app.use(
   attendanceRouter
 );
 
-// Daily & Monthly Student Attendance routes (Admin, Teacher, Staff)
+// Daily & Monthly Student Attendance routes (Admin, Teacher, Staff full; Student GET own /monthly-summary only)
 app.use(
   "/api/student-attendance",
   requireActiveOperator,
-  requireRole("admin", "teacher", "staff"),
+  requireRoleByMethod(
+    ["admin", "teacher", "staff", "student"],
+    ["admin", "teacher", "staff"],
+    (req) => {
+      if (req.operator?.role === "student") {
+        return (
+          /^\/monthly-summary\/?$/i.test(req.path) &&
+          Boolean((req.operator.gr_number || "").trim())
+        );
+      }
+      return true;
+    }
+  ),
   studentAttendanceRouter
 );
 

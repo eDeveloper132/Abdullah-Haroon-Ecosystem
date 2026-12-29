@@ -82,15 +82,31 @@ export const uploadData = async (req: Request, res: Response): Promise<void> => 
  * GET /api/data/students
  * Fetch paginated list of students with search filtering
  */
-export const getStudents = async (req: Request, res: Response): Promise<void> => {
+export const getStudents = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   try {
     const { page, limit } = parsePagination(req.query.page, req.query.limit, 20, 100);
     const q = req.query.q ? String(req.query.q).trim() : undefined;
     const status = req.query.status ? String(req.query.status).trim() : undefined;
     const class_name = req.query.class_name ? String(req.query.class_name).trim() : undefined;
-    const student_type = req.query.student_type ? String(req.query.student_type).trim() : undefined;
+    const isTeacher = req.operator?.role === "teacher";
+    // Privacy: teachers cannot filter by or view financial/welfare category fields
+    const student_type =
+      !isTeacher && req.query.student_type ? String(req.query.student_type).trim() : undefined;
 
     const result = await fetchStudentsList(page, limit, q, status, class_name, student_type);
+
+    if (isTeacher && Array.isArray(result.data)) {
+      const sanitizedData = result.data.map((student: any) => {
+        const { monthly_fee, student_type: _st, fee_exempt, ...academicFields } = student;
+        return academicFields;
+      });
+      res.status(200).json({
+        success: true,
+        ...result,
+        data: sanitizedData,
+      });
+      return;
+    }
 
     res.status(200).json({
       success: true,
@@ -109,10 +125,21 @@ export const getStudents = async (req: Request, res: Response): Promise<void> =>
  * GET /api/data/stats
  * Aggregate metrics for students
  */
-export const getStudentStats = async (req: Request, res: Response): Promise<void> => {
+export const getStudentStats = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   try {
     await connectDB();
     const stats = await computeStudentStats();
+
+    // Privacy: strip feeExempt welfare count for teacher role
+    if (req.operator?.role === "teacher") {
+      const { feeExempt: _fe, ...academicStats } = stats;
+      res.status(200).json({
+        success: true,
+        stats: academicStats,
+      });
+      return;
+    }
+
     res.status(200).json({
       success: true,
       stats,

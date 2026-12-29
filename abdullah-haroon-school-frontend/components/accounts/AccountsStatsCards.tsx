@@ -8,6 +8,7 @@ interface AccountsStatsCardsProps {
   onRefresh: () => void;
   activeTab: "overview" | "salaries" | "expenses" | "statement";
   onTabChange: (tab: "overview" | "salaries" | "expenses" | "statement") => void;
+  isExecutive?: boolean;
 }
 
 export const AccountsStatsCards: React.FC<AccountsStatsCardsProps> = ({
@@ -15,6 +16,7 @@ export const AccountsStatsCards: React.FC<AccountsStatsCardsProps> = ({
   onRefresh,
   activeTab,
   onTabChange,
+  isExecutive = true,
 }) => {
   const formatPkr = (val: number | undefined) => {
     return `PKR ${(val || 0).toLocaleString("en-PK")}`;
@@ -96,38 +98,42 @@ export const AccountsStatsCards: React.FC<AccountsStatsCardsProps> = ({
             Expenses & Dues Management
           </button>
 
-          <button
-            onClick={() => onTabChange("statement")}
-            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-              activeTab === "statement"
-                ? "bg-white text-slate-900 shadow-md"
-                : "text-slate-300 hover:text-white hover:bg-white/10"
-            }`}
-          >
-            Cash Flow & Statements
-          </button>
+          {isExecutive && (
+            <button
+              onClick={() => onTabChange("statement")}
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                activeTab === "statement"
+                  ? "bg-white text-slate-900 shadow-md"
+                  : "text-slate-300 hover:text-white hover:bg-white/10"
+              }`}
+            >
+              Cash Flow & Statements
+            </button>
+          )}
         </div>
       </div>
 
-      {/* 5 Primary Accounts Metrics */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-3.5">
-        {/* Card 1: Total Fee Incomes */}
-        <div className="bg-white p-4 rounded-2xl border border-slate-200/90 shadow-2xs">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-              Total Incomes (Fees)
-            </span>
-            <div className="p-1 rounded-lg border text-xs text-emerald-700 bg-emerald-50 border-emerald-200">
-              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" />
-              </svg>
+      {/* Primary Accounts Metrics (Executive vs Operational Cashier View) */}
+      <div className={`grid grid-cols-1 sm:grid-cols-2 ${isExecutive ? "lg:grid-cols-5" : "lg:grid-cols-3"} gap-3 sm:gap-3.5`}>
+        {/* Card 1: Total Fee Incomes (Admin Executive Only) */}
+        {isExecutive && (
+          <div className="bg-white p-4 rounded-2xl border border-slate-200/90 shadow-2xs">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                Total Incomes (Fees)
+              </span>
+              <div className="p-1 rounded-lg border text-xs text-emerald-700 bg-emerald-50 border-emerald-200">
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" />
+                </svg>
+              </div>
             </div>
+            <div className="text-xl sm:text-2xl font-black text-emerald-700 mt-2 truncate font-mono">
+              {formatPkr(overview?.incomes.totalIncome)}
+            </div>
+            <span className="text-[10px] text-slate-400 mt-0.5 block">Student fees collected</span>
           </div>
-          <div className="text-xl sm:text-2xl font-black text-emerald-700 mt-2 truncate font-mono">
-            {formatPkr(overview?.incomes.totalIncome)}
-          </div>
-          <span className="text-[10px] text-slate-400 mt-0.5 block">Student fees collected</span>
-        </div>
+        )}
 
         {/* Card 2: Salaries Disbursed */}
         <div className="bg-white p-4 rounded-2xl border border-slate-200/90 shadow-2xs">
@@ -183,23 +189,25 @@ export const AccountsStatsCards: React.FC<AccountsStatsCardsProps> = ({
           <span className="text-[10px] text-amber-700 mt-0.5 block">Unpaid salaries & vendor bills</span>
         </div>
 
-        {/* Card 5: Net Operating Balance */}
-        <div className="bg-white p-4 rounded-2xl border border-slate-200/90 shadow-2xs">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-              Net Treasury Balance
-            </span>
-            <div className={`p-1 rounded-lg border text-xs ${isPositiveBalance ? "text-emerald-700 bg-emerald-50 border-emerald-200" : "text-red-700 bg-red-50 border-red-200"}`}>
-              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 6l3 1m0 0l-3 9a5.002 5.002 0 006.001 0M6 7l3 9M6 7l6-2m6 2l3-1m-3 1l-3 9a5.002 5.002 0 006.001 0M18 7l3 9m-3-9l-6-2m0-2v2m0 16V5m0 16H9m3 0h3" />
-              </svg>
+        {/* Card 5: Net Operating Balance (Admin Executive Only) */}
+        {isExecutive && (
+          <div className="bg-white p-4 rounded-2xl border border-slate-200/90 shadow-2xs">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                Net Treasury Balance
+              </span>
+              <div className={`p-1 rounded-lg border text-xs ${isPositiveBalance ? "text-emerald-700 bg-emerald-50 border-emerald-200" : "text-red-700 bg-red-50 border-red-200"}`}>
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 6l3 1m0 0l-3 9a5.002 5.002 0 006.001 0M6 7l3 9M6 7l6-2m6 2l3-1m-3 1l-3 9a5.002 5.002 0 006.001 0M18 7l3 9m-3-9l-6-2m0-2v2m0 16V5m0 16H9m3 0h3" />
+                </svg>
+              </div>
             </div>
+            <div className={`text-xl sm:text-2xl font-black mt-2 truncate font-mono ${isPositiveBalance ? "text-emerald-800" : "text-red-700"}`}>
+              {formatPkr(overview?.netOperatingBalance)}
+            </div>
+            <span className="text-[10px] text-slate-400 mt-0.5 block">Collections minus total disbursals</span>
           </div>
-          <div className={`text-xl sm:text-2xl font-black mt-2 truncate font-mono ${isPositiveBalance ? "text-emerald-800" : "text-red-700"}`}>
-            {formatPkr(overview?.netOperatingBalance)}
-          </div>
-          <span className="text-[10px] text-slate-400 mt-0.5 block">Collections minus total disbursals</span>
-        </div>
+        )}
       </div>
     </div>
   );

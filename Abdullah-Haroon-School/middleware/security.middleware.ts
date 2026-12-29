@@ -3,6 +3,7 @@ import type { NextFunction, Request, Response } from "express";
 import mongoose from "mongoose";
 import { connectDB } from "../db/mongoose.js";
 import User, { ensureUserAuthIndexes } from "../models/user.model.js";
+import { recordAuditEvent } from "../services/audit.service.js";
 
 export type OperatorRole = "admin" | "staff" | "teacher" | "cashier" | "student";
 
@@ -280,6 +281,26 @@ export const requireActiveOperator = createActiveOperatorGuard({
   requireRoleHeader: true,
 });
 
+function auditRoleDenial(req: AuthenticatedRequest, reason: string): void {
+  if (mongoose.connection.readyState !== 1) return;
+  recordAuditEvent({
+    action: "ACCESS_DENIED_ROLE",
+    action_category: "Security",
+    entity_type: "Route",
+    entity_id: `${req.method} ${req.originalUrl || req.path}`,
+    operator_id: req.operator?.id || "UNKNOWN",
+    operator_name: req.operator?.name || "Unknown Operator",
+    description: `Role "${req.operator?.role || "none"}" denied ${req.method} ${req.originalUrl || req.path} (${reason}).`,
+    severity: "Warning",
+    details: {
+      role: req.operator?.role || null,
+      method: req.method,
+      path: req.originalUrl || req.path,
+      reason,
+    },
+  }).catch(() => {});
+}
+
 /**
  * Role-based access guard middleware (defense in depth behind Next.js BFF proxy).
  */
@@ -292,6 +313,7 @@ export const requireRole = (...allowed: OperatorRole[]) => {
     }
     const role = req.operator?.role;
     if (!role || !allowedSet.has(role)) {
+      auditRoleDenial(req, "role_not_allowed");
       res.status(403).json({
         success: false,
         message: "Forbidden: your account role is not permitted to access this resource.",
@@ -321,6 +343,7 @@ export const requireRoleByMethod = (
     const isRead = req.method === "GET" || req.method === "HEAD";
     const allowed = isRead ? readSet : writeSet;
     if (!role || !allowed.has(role) || (customCheck && !customCheck(req))) {
+      auditRoleDenial(req, isRead ? "read_denied" : "write_denied");
       res.status(403).json({
         success: false,
         message: "Forbidden: your account role is not permitted to perform this operation.",

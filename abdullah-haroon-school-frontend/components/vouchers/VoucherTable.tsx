@@ -98,14 +98,17 @@ export const VoucherTable: React.FC<VoucherTableProps> = ({
     XLSX.writeFile(workbook, `Fee_Vouchers_${new Date().toISOString().split("T")[0]}.xlsx`);
   };
 
+  const allowBatchDelete = Boolean(onBatchDeleteVouchers);
   const allSelected =
-    vouchers.length > 0 && vouchers.every((v) => selectedIds.includes(v._id));
+    allowBatchDelete &&
+    vouchers.length > 0 &&
+    vouchers.every((v) => selectedIds.includes(v._id));
 
   return (
     <div className="space-y-3 print:hidden">
       {/* Top Action Bar for Export and Batch Delete */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        {selectedIds.length > 0 ? (
+        {allowBatchDelete && selectedIds.length > 0 ? (
           <div className="p-2.5 px-3 bg-rose-50 border border-rose-200 rounded-xl flex items-center gap-3">
             <span className="text-xs font-bold text-rose-900">
               {selectedIds.length} voucher(s) selected
@@ -159,14 +162,16 @@ export const VoucherTable: React.FC<VoucherTableProps> = ({
         <table className="w-full text-left text-xs text-slate-700 min-w-[1000px]">
             <thead className="bg-slate-50 text-[11px] font-bold text-slate-500 uppercase tracking-wider border-b border-slate-200">
               <tr>
-                <th className="py-3 px-3 w-10 text-center">
-                  <input
-                    type="checkbox"
-                    checked={allSelected}
-                    onChange={(e) => handleSelectAll(e.target.checked)}
-                    className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
-                  />
-                </th>
+                {allowBatchDelete && (
+                  <th className="py-3 px-3 w-10 text-center">
+                    <input
+                      type="checkbox"
+                      checked={allSelected}
+                      onChange={(e) => handleSelectAll(e.target.checked)}
+                      className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                    />
+                  </th>
+                )}
                 <th className="py-3 px-3">Voucher #</th>
                 <th className="py-3 px-3">Receipt #</th>
                 <th className="py-3 px-3">GR #</th>
@@ -185,7 +190,7 @@ export const VoucherTable: React.FC<VoucherTableProps> = ({
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan={14} className="py-12 text-center text-slate-400">
+                  <td colSpan={allowBatchDelete ? 14 : 13} className="py-12 text-center text-slate-400">
                     <div className="inline-flex items-center gap-2">
                       <span className="w-4 h-4 rounded-full border-2 border-emerald-500 border-t-transparent animate-spin" />
                       Loading monthly billing vouchers...
@@ -194,13 +199,13 @@ export const VoucherTable: React.FC<VoucherTableProps> = ({
                 </tr>
               ) : vouchers.length === 0 ? (
                 <tr>
-                  <td colSpan={14} className="py-12 text-center text-slate-400">
+                  <td colSpan={allowBatchDelete ? 14 : 13} className="py-12 text-center text-slate-400">
                     No fee vouchers found for this filter. Click &quot;One-Click Bulk Generate&quot; or &quot;Issue Single Voucher&quot;.
                   </td>
                 </tr>
               ) : (
                 vouchers.map((v) => {
-                  const isSelected = selectedIds.includes(v._id);
+                  const isSelected = allowBatchDelete && selectedIds.includes(v._id);
                   const monthlyFee = v.monthly_fee ?? v.base_fee ?? 0;
                   const prevArrears = v.previous_arrears ?? v.arrears_amount ?? 0;
                   const totalPayable = v.payment_status === "Exempt" ? 0 : (v.total_payable ?? v.total_payable_before_due ?? (monthlyFee + prevArrears));
@@ -214,14 +219,16 @@ export const VoucherTable: React.FC<VoucherTableProps> = ({
                         isSelected ? "bg-emerald-50/40" : ""
                       }`}
                     >
-                      <td className="py-2.5 px-3 text-center">
-                        <input
-                          type="checkbox"
-                          checked={isSelected}
-                          onChange={(e) => handleSelectRow(v._id, e.target.checked)}
-                          className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
-                        />
-                      </td>
+                      {allowBatchDelete && (
+                        <td className="py-2.5 px-3 text-center">
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            onChange={(e) => handleSelectRow(v._id, e.target.checked)}
+                            className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                          />
+                        </td>
+                      )}
                       <td className="py-2.5 px-3 font-mono font-bold text-slate-900">{v.voucher_no}</td>
                       <td className="py-2.5 px-3 font-mono text-[11px] text-slate-600">
                         {v.receipt_no ? (

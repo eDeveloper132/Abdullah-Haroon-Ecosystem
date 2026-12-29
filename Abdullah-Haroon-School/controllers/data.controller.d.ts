@@ -10,12 +10,12 @@ export declare const uploadData: (req: Request, res: Response) => Promise<void>;
  * GET /api/data/students
  * Fetch paginated list of students with search filtering
  */
-export declare const getStudents: (req: Request, res: Response) => Promise<void>;
+export declare const getStudents: (req: AuthenticatedRequest, res: Response) => Promise<void>;
 /**
  * GET /api/data/stats
  * Aggregate metrics for students
  */
-export declare const getStudentStats: (req: Request, res: Response) => Promise<void>;
+export declare const getStudentStats: (req: AuthenticatedRequest, res: Response) => Promise<void>;
 /**
  * DELETE /api/data/students/:id
  * Delete a student record by ID or GR Number

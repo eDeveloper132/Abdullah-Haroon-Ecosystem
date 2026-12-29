@@ -7,5 +7,5 @@ export declare const createExpenseHandler: (req: AuthenticatedRequest, res: Resp
 export declare const getExpensesHandler: (req: AuthenticatedRequest, res: Response) => Promise<Response<any, Record<string, any>>>;
 export declare const payExpenseDueHandler: (req: AuthenticatedRequest, res: Response) => Promise<Response<any, Record<string, any>>>;
 export declare const deleteExpenseHandler: (req: AuthenticatedRequest, res: Response) => Promise<Response<any, Record<string, any>>>;
-export declare const getAccountsOverviewHandler: (_req: AuthenticatedRequest, res: Response) => Promise<Response<any, Record<string, any>>>;
+export declare const getAccountsOverviewHandler: (req: AuthenticatedRequest, res: Response) => Promise<Response<any, Record<string, any>>>;
 //# sourceMappingURL=account.controller.d.ts.map

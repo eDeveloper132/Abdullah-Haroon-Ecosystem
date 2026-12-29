@@ -21,10 +21,14 @@ import { ReceiptsTable } from "../../components/vouchers/ReceiptsTable";
 import { StudentLedgerModal } from "../../components/students/StudentLedgerModal";
 import { getKarachiMonthString } from "../../utils/formatters";
 import { SCHOOL_CLASSES } from "../../utils/classes";
+import { useAuth } from "../../components/common/AuthProvider";
+import { canManageVoucherDestructive } from "../../utils/rbac";
 
 const getDefaultMonth = (): string => getKarachiMonthString();
 
 export default function VouchersPage() {
+  const { user } = useAuth();
+  const canDestructive = canManageVoucherDestructive(user?.role);
   const [billingMonth, setBillingMonth] = useState<string>(getDefaultMonth());
   const [selectedClass, setSelectedClass] = useState<string>("all");
   const [selectedStatus, setSelectedStatus] = useState<string>("all");
@@ -458,8 +462,8 @@ export default function VouchersPage() {
               setVoucherToCollect(v);
               setIsCollectModalOpen(true);
             }}
-            onDeleteVoucher={handleDeleteVoucher}
-            onBatchDeleteVouchers={handleBatchDeleteVouchers}
+            onDeleteVoucher={canDestructive ? handleDeleteVoucher : undefined}
+            onBatchDeleteVouchers={canDestructive ? handleBatchDeleteVouchers : undefined}
             onViewReceipt={handleOpenReceiptSlip}
             onViewLedger={(gr) => {
               setLedgerModalGr(gr);
@@ -477,6 +481,7 @@ export default function VouchersPage() {
             totalPages={receiptsTotalPages}
             loading={receiptsLoading}
             reversingId={reversingId}
+            canReverse={canDestructive}
             onPageChange={(p) => loadReceipts(p, searchQuery)}
             onPrintReceipt={handleOpenReceiptSlip}
             onReversePayment={handleReversePayment}

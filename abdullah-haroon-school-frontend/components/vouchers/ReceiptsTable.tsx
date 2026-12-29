@@ -15,6 +15,7 @@ interface ReceiptsTableProps {
   totalPages?: number;
   loading: boolean;
   reversingId?: string | null;
+  canReverse?: boolean;
   onPageChange?: (newPage: number) => void;
   onPrintReceipt: (voucher: FeeVoucherRecord) => void;
   onReversePayment: (voucher: FeeVoucherRecord) => void;
@@ -27,6 +28,7 @@ export const ReceiptsTable: React.FC<ReceiptsTableProps> = ({
   totalPages = 1,
   loading,
   reversingId,
+  canReverse = true,
   onPageChange,
   onPrintReceipt,
   onReversePayment,
@@ -195,17 +197,19 @@ export const ReceiptsTable: React.FC<ReceiptsTableProps> = ({
                             Receipt
                           </button>
 
-                          <button
-                            onClick={() => onReversePayment(r)}
-                            disabled={isReversing}
-                            title="Reverse Payment / Refund"
-                            className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-semibold transition-all cursor-pointer disabled:opacity-50"
-                          >
-                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
-                            </svg>
-                            {isReversing ? "..." : "Reverse"}
-                          </button>
+                          {canReverse && (
+                            <button
+                              onClick={() => onReversePayment(r)}
+                              disabled={isReversing}
+                              title="Reverse Payment / Refund"
+                              className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-semibold transition-all cursor-pointer disabled:opacity-50"
+                            >
+                              <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
+                              </svg>
+                              {isReversing ? "..." : "Reverse"}
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -236,7 +240,7 @@ export const ReceiptsTable: React.FC<ReceiptsTableProps> = ({
                   setDrawerReceipt(null);
                   onPrintReceipt(r);
                 }}
-                className="w-full px-3 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-xs active:scale-95"
+                className={`${canReverse ? "" : "col-span-2"} w-full px-3 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-xs active:scale-95`}
               >
                 <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
@@ -244,20 +248,22 @@ export const ReceiptsTable: React.FC<ReceiptsTableProps> = ({
                 Print Receipt
               </button>
 
-              <button
-                onClick={() => {
-                  const r = drawerReceipt;
-                  setDrawerReceipt(null);
-                  onReversePayment(r);
-                }}
-                disabled={reversingId === drawerReceipt._id}
-                className="w-full px-3 py-2.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 active:scale-95"
-              >
-                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
-                </svg>
-                {reversingId === drawerReceipt._id ? "Reversing..." : "Reverse Payment"}
-              </button>
+              {canReverse && (
+                <button
+                  onClick={() => {
+                    const r = drawerReceipt;
+                    setDrawerReceipt(null);
+                    onReversePayment(r);
+                  }}
+                  disabled={reversingId === drawerReceipt._id}
+                  className="w-full px-3 py-2.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 active:scale-95"
+                >
+                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
+                  </svg>
+                  {reversingId === drawerReceipt._id ? "Reversing..." : "Reverse Payment"}
+                </button>
+              )}
             </div>
           )
         }

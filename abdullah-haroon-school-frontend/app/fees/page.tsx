@@ -12,8 +12,12 @@ import {
 import { PageHeader } from "../../components/common/PageHeader";
 import { FeeDatabaseView } from "../../components/fee-upload/FeeDatabaseView";
 import { EditFeeModal } from "../../components/fees/EditFeeModal";
+import { useAuth } from "../../components/common/AuthProvider";
+import { canMutateFees } from "../../utils/rbac";
 
 export default function FeesRecordsPage() {
+  const { user } = useAuth();
+  const canEditFees = canMutateFees(user?.role);
   const [feeList, setFeeList] = useState<FeeStructureRecord[]>([]);
   const [total, setTotal] = useState<number>(0);
   const [page, setPage] = useState<number>(1);
@@ -98,27 +102,34 @@ export default function FeesRecordsPage() {
       {/* Top Header & Breadcrumb */}
       <PageHeader
         title="Class Fee Structures"
-        subtitle="View, search, edit, batch delete and export class tuition rates, due dates and late fee penalties."
+        subtitle={
+          canEditFees
+            ? "View, search, edit, batch delete and export class tuition rates, due dates and late fee penalties."
+            : "Official class tuition rates, admission fees, due dates, and late fee penalties (read-only billing reference)."
+        }
         breadcrumbs={[
           { label: "Dashboard", href: "/" },
           { label: "Class Fees", href: "/fees" },
           { label: "Records" },
         ]}
         actions={
-          <Link
-            href="/fees/upload"
-            className="w-full sm:w-auto px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-emerald-600/20 flex items-center justify-center gap-2 cursor-pointer active:scale-95"
-          >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" />
-            </svg>
-            <span>Upload / Add Fee Structure</span>
-          </Link>
+          canEditFees ? (
+            <Link
+              href="/fees/upload"
+              className="w-full sm:w-auto px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-emerald-600/20 flex items-center justify-center gap-2 cursor-pointer active:scale-95"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" />
+              </svg>
+              <span>Upload / Add Fee Structure</span>
+            </Link>
+          ) : undefined
         }
       />
 
       {/* Database Table View Component */}
       <FeeDatabaseView
+        readOnly={!canEditFees}
         feeList={feeList}
         total={total}
         page={page}

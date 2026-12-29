@@ -13,10 +13,12 @@ import { escapeHtml, getKarachiMonthString } from "../../utils/formatters";
 
 interface SalaryManagementTabProps {
   onDataChanged: () => void;
+  canGeneratePayroll?: boolean;
 }
 
 export const SalaryManagementTab: React.FC<SalaryManagementTabProps> = ({
   onDataChanged,
+  canGeneratePayroll = true,
 }) => {
   const [, startTransition] = useTransition();
 
@@ -268,20 +270,22 @@ export const SalaryManagementTab: React.FC<SalaryManagementTabProps> = ({
               />
             </div>
 
-            <button
-              onClick={handleGeneratePayroll}
-              disabled={isGenerating}
-              className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-95 text-white font-bold text-xs shadow-2xs transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-            >
-              {isGenerating ? (
-                <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-              ) : (
-                <svg className="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-                </svg>
-              )}
-              <span>Generate Payroll</span>
-            </button>
+            {canGeneratePayroll && (
+              <button
+                onClick={handleGeneratePayroll}
+                disabled={isGenerating}
+                className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-95 text-white font-bold text-xs shadow-2xs transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                {isGenerating ? (
+                  <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                ) : (
+                  <svg className="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+                  </svg>
+                )}
+                <span>Generate Payroll</span>
+              </button>
+            )}
           </div>
         </div>
 

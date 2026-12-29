@@ -133,9 +133,26 @@ export const deleteExpenseHandler = async (req, res) => {
         });
     }
 };
-export const getAccountsOverviewHandler = async (_req, res) => {
+export const getAccountsOverviewHandler = async (req, res) => {
     try {
         const overview = await computeAccountsOverview();
+        // Separation of Duties: Cashier sees operational payroll/expense dues only,
+        // without executive school-wide net treasury surplus/profit totals.
+        if (req.operator?.role === "cashier") {
+            return res.status(200).json({
+                success: true,
+                overview: {
+                    ...overview,
+                    restricted: true,
+                    incomes: {
+                        totalIncome: 0,
+                        totalVouchersCollected: 0,
+                        restricted: true,
+                    },
+                    netOperatingBalance: null,
+                },
+            });
+        }
         return res.status(200).json({ success: true, overview });
     }
     catch (error) {

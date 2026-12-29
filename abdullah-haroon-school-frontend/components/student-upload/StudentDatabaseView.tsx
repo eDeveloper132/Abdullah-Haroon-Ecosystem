@@ -11,6 +11,8 @@ import { SCHOOL_CLASSES } from "../../utils/classes";
 interface StudentDatabaseViewProps {
   readOnly?: boolean;
   canViewLedger?: boolean;
+  hideFinancials?: boolean;
+  canExport?: boolean;
   students: StudentRecord[];
   total: number;
   page: number;
@@ -38,6 +40,8 @@ interface StudentDatabaseViewProps {
 export const StudentDatabaseView: React.FC<StudentDatabaseViewProps> = ({
   readOnly = false,
   canViewLedger = true,
+  hideFinancials = false,
+  canExport = true,
   students,
   total,
   page,
@@ -135,27 +139,35 @@ export const StudentDatabaseView: React.FC<StudentDatabaseViewProps> = ({
     filteredStudents.length > 0 &&
     filteredStudents.every((s) => selectedIds.includes(s._id));
 
+  const tableColSpan = 10 - (readOnly ? 1 : 0) - (hideFinancials ? 2 : 0);
+
   return (
     <div className="space-y-6">
       {/* Header & Controls */}
       <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold text-slate-900">Student Admissions Registry</h2>
+          <h2 className="text-xl font-bold text-slate-900">
+            {hideFinancials ? "Student Classroom Roster" : "Student Admissions Registry"}
+          </h2>
           <p className="text-xs text-slate-600 mt-1">
-            Student master records, locked individual monthly fees, lifecycle tracking (Active vs. Left), and fee ledgers.
+            {hideFinancials
+              ? "Academic student directory by GR Number, class, and enrollment status (financial billing details restricted)."
+              : "Student master records, locked individual monthly fees, lifecycle tracking (Active vs. Left), and fee ledgers."}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            onClick={handleExportExcel}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl text-xs font-semibold text-emerald-800 transition-all cursor-pointer"
-          >
-            <svg className="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-            </svg>
-            Export to Excel
-          </button>
+          {canExport && (
+            <button
+              onClick={handleExportExcel}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl text-xs font-semibold text-emerald-800 transition-all cursor-pointer"
+            >
+              <svg className="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+              </svg>
+              Export to Excel
+            </button>
+          )}
 
           <button
             onClick={onRefresh}
@@ -171,7 +183,7 @@ export const StudentDatabaseView: React.FC<StudentDatabaseViewProps> = ({
 
       {/* Quick Stats Banner */}
       {stats && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <div className={`grid grid-cols-2 ${hideFinancials ? "sm:grid-cols-3" : "sm:grid-cols-4"} gap-4`}>
           <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
             <div className="text-xs font-medium text-slate-500">Total Enrolled</div>
             <div className="text-2xl font-bold text-slate-900 mt-1">{stats.total}</div>
@@ -184,10 +196,12 @@ export const StudentDatabaseView: React.FC<StudentDatabaseViewProps> = ({
             <div className="text-xs font-medium text-rose-600">Left / Inactive Archive</div>
             <div className="text-2xl font-bold text-rose-600 mt-1">{stats.left ?? (stats.total - stats.active)}</div>
           </div>
-          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
-            <div className="text-xs font-medium text-teal-600">Orphanage (Fee Exempt)</div>
-            <div className="text-2xl font-bold text-teal-600 mt-1">{stats.feeExempt}</div>
-          </div>
+          {!hideFinancials && (
+            <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
+              <div className="text-xs font-medium text-teal-600">Orphanage (Fee Exempt)</div>
+              <div className="text-2xl font-bold text-teal-600 mt-1">{stats.feeExempt}</div>
+            </div>
+          )}
         </div>
       )}
 
@@ -287,16 +301,18 @@ export const StudentDatabaseView: React.FC<StudentDatabaseViewProps> = ({
                 ))}
               </select>
 
-              {/* Category Filter */}
-              <select
-                value={selectedCategory}
-                onChange={(e) => onCategoryChange(e.target.value)}
-                className="text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-medium text-slate-800"
-              >
-                <option value="all">All Categories</option>
-                <option value="Regular">Regular Students</option>
-                <option value="Orphanage">Orphanage (Fee Exempt)</option>
-              </select>
+              {/* Category Filter (Hidden when financial/welfare fields restricted) */}
+              {!hideFinancials && (
+                <select
+                  value={selectedCategory}
+                  onChange={(e) => onCategoryChange(e.target.value)}
+                  className="text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-medium text-slate-800"
+                >
+                  <option value="all">All Categories</option>
+                  <option value="Regular">Regular Students</option>
+                  <option value="Orphanage">Orphanage (Fee Exempt)</option>
+                </select>
+              )}
             </div>
 
             <div className="text-xs text-slate-500 shrink-0">
@@ -332,8 +348,8 @@ export const StudentDatabaseView: React.FC<StudentDatabaseViewProps> = ({
               <th className="py-3 px-4">Student Full Name</th>
               <th className="py-3 px-4">Father Name</th>
               <th className="py-3 px-3">Class / Grade</th>
-              <th className="py-3 px-3">Category</th>
-              <th className="py-3 px-3 text-right">Monthly Fee</th>
+              {!hideFinancials && <th className="py-3 px-3">Category</th>}
+              {!hideFinancials && <th className="py-3 px-3 text-right">Monthly Fee</th>}
               <th className="py-3 px-3 text-center">Status</th>
               <th className="py-3 px-3">
                 {activeTab === "left" ? "Left Date" : "Admission Date"}
@@ -344,7 +360,7 @@ export const StudentDatabaseView: React.FC<StudentDatabaseViewProps> = ({
           <tbody className="divide-y divide-slate-100">
             {loading ? (
               <tr>
-                <td colSpan={readOnly ? 9 : 10} className="py-12 text-center text-slate-400">
+                <td colSpan={tableColSpan} className="py-12 text-center text-slate-400">
                   <div className="inline-flex items-center gap-2">
                     <span className="w-4 h-4 rounded-full border-2 border-emerald-500 border-t-transparent animate-spin" />
                     Loading student records...
@@ -353,7 +369,7 @@ export const StudentDatabaseView: React.FC<StudentDatabaseViewProps> = ({
               </tr>
             ) : filteredStudents.length === 0 ? (
               <tr>
-                <td colSpan={readOnly ? 9 : 10} className="py-12 text-center text-slate-400">
+                <td colSpan={tableColSpan} className="py-12 text-center text-slate-400">
                   No {activeTab === "active" ? "active" : "left/archived"} student records found matching the filter.
                 </td>
               </tr>
@@ -385,26 +401,30 @@ export const StudentDatabaseView: React.FC<StudentDatabaseViewProps> = ({
                     <td className="py-3 px-4 font-semibold text-slate-900">{s.student_name}</td>
                     <td className="py-3 px-4 text-slate-700">{s.father_name}</td>
                     <td className="py-3 px-3 font-medium text-emerald-800">{s.class_name}</td>
-                    <td className="py-3 px-3">
-                      <span
-                        className={`capitalize px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                          isOrphanage
-                            ? "bg-teal-100 text-teal-800"
-                            : "bg-slate-100 text-slate-700"
-                        }`}
-                      >
-                        {isOrphanage ? "Orphanage (Exempt)" : "Regular"}
-                      </span>
-                    </td>
-                    <td className="py-3 px-3 text-right font-mono font-bold">
-                      {isOrphanage ? (
-                        <span className="text-emerald-700 text-[10px] bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                          PKR 0 (Free)
+                    {!hideFinancials && (
+                      <td className="py-3 px-3">
+                        <span
+                          className={`capitalize px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            isOrphanage
+                              ? "bg-teal-100 text-teal-800"
+                              : "bg-slate-100 text-slate-700"
+                          }`}
+                        >
+                          {isOrphanage ? "Orphanage (Exempt)" : "Regular"}
                         </span>
-                      ) : (
-                        <span className="text-slate-900">PKR {feeDisplay.toLocaleString()}</span>
-                      )}
-                    </td>
+                      </td>
+                    )}
+                    {!hideFinancials && (
+                      <td className="py-3 px-3 text-right font-mono font-bold">
+                        {isOrphanage ? (
+                          <span className="text-emerald-700 text-[10px] bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                            PKR 0 (Free)
+                          </span>
+                        ) : (
+                          <span className="text-slate-900">PKR {feeDisplay.toLocaleString()}</span>
+                        )}
+                      </td>
+                    )}
                     <td className="py-3 px-3 text-center">
                       <span
                         className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold ${
@@ -630,22 +650,24 @@ export const StudentDatabaseView: React.FC<StudentDatabaseViewProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
-                <span className="text-[10px] text-slate-500 font-semibold uppercase block">Monthly Fee</span>
-                <span className="font-mono font-bold text-slate-900">
-                  {drawerStudent.student_type?.toLowerCase() === "orphanage"
-                    ? "Rs. 0 (Free)"
-                    : `PKR ${(drawerStudent.monthly_fee || 0).toLocaleString()}`}
-                </span>
+            {!hideFinancials && (
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
+                  <span className="text-[10px] text-slate-500 font-semibold uppercase block">Monthly Fee</span>
+                  <span className="font-mono font-bold text-slate-900">
+                    {drawerStudent.student_type?.toLowerCase() === "orphanage"
+                      ? "Rs. 0 (Free)"
+                      : `PKR ${(drawerStudent.monthly_fee || 0).toLocaleString()}`}
+                  </span>
+                </div>
+                <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
+                  <span className="text-[10px] text-slate-500 font-semibold uppercase block">Category</span>
+                  <span className="font-semibold text-slate-800">
+                    {drawerStudent.student_type?.toLowerCase() === "orphanage" ? "Orphanage (Fee Exempt)" : "Regular Student"}
+                  </span>
+                </div>
               </div>
-              <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
-                <span className="text-[10px] text-slate-500 font-semibold uppercase block">Category</span>
-                <span className="font-semibold text-slate-800">
-                  {drawerStudent.student_type?.toLowerCase() === "orphanage" ? "Orphanage (Fee Exempt)" : "Regular Student"}
-                </span>
-              </div>
-            </div>
+            )}
 
             <div className="grid grid-cols-2 gap-2 text-xs">
               <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">

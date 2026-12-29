@@ -13,10 +13,12 @@ import { MobileTableDrawer } from "../common/MobileTableDrawer";
 
 interface ExpensesManagementTabProps {
   onDataChanged: () => void;
+  canDeleteExpense?: boolean;
 }
 
 export const ExpensesManagementTab: React.FC<ExpensesManagementTabProps> = ({
   onDataChanged,
+  canDeleteExpense = true,
 }) => {
   const [, startTransition] = useTransition();
 
@@ -394,15 +396,17 @@ export const ExpensesManagementTab: React.FC<ExpensesManagementTabProps> = ({
                             </button>
                           )}
 
-                          <button
-                            onClick={() => handleDeleteExpense(exp._id, exp.title)}
-                            className="p-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 active:scale-90 cursor-pointer"
-                            title="Delete Expense"
-                          >
-                            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                            </svg>
-                          </button>
+                          {canDeleteExpense && (
+                            <button
+                              onClick={() => handleDeleteExpense(exp._id, exp.title)}
+                              className="p-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 active:scale-90 cursor-pointer"
+                              title="Delete Expense"
+                            >
+                              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                              </svg>
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -829,16 +833,18 @@ export const ExpensesManagementTab: React.FC<ExpensesManagementTabProps> = ({
                   Pay Outstanding Due
                 </button>
               )}
-              <button
-                onClick={() => {
-                  const exp = selectedExpense;
-                  setSelectedExpense(null);
-                  handleDeleteExpense(exp._id, exp.title);
-                }}
-                className="w-full py-2 rounded-xl border border-red-200 text-red-700 hover:bg-red-50 font-bold text-xs"
-              >
-                Delete Expense Record
-              </button>
+              {canDeleteExpense && (
+                <button
+                  onClick={() => {
+                    const exp = selectedExpense;
+                    setSelectedExpense(null);
+                    handleDeleteExpense(exp._id, exp.title);
+                  }}
+                  className="w-full py-2 rounded-xl border border-red-200 text-red-700 hover:bg-red-50 font-bold text-xs"
+                >
+                  Delete Expense Record
+                </button>
+              )}
             </div>
           </div>
         )}

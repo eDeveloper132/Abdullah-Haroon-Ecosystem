@@ -92,9 +92,9 @@ app.use("/api/data", requireActiveOperator, requireRoleByMethod(["admin", "staff
     }
     return true;
 }), uploadDataRouter);
-// Fee structure routes (Admin & Cashier full; Student GET /list or /stats only)
-app.use("/api/fee", requireActiveOperator, requireRoleByMethod(["admin", "cashier", "student"], ["admin", "cashier"], (req) => {
-    if (req.operator?.role === "student") {
+// Fee structure routes (Admin full; Cashier & Student GET /list or /stats only)
+app.use("/api/fee", requireActiveOperator, requireRoleByMethod(["admin", "cashier", "student"], ["admin"], (req) => {
+    if (req.operator?.role === "student" || req.operator?.role === "cashier") {
         return /^\/(list|stats)\/?$/i.test(req.path);
     }
     return true;
@@ -107,8 +107,14 @@ app.use("/api/audit", requireActiveOperator, requireRole("admin"), auditRouter);
 app.use("/api/teachers", requireActiveOperator, requireRole("admin"), teacherRouter);
 // Daily & Monthly Attendance routes — Faculty (Admin & Staff only)
 app.use("/api/attendance", requireActiveOperator, requireRole("admin", "staff"), attendanceRouter);
-// Daily & Monthly Student Attendance routes (Admin, Teacher, Staff)
-app.use("/api/student-attendance", requireActiveOperator, requireRole("admin", "teacher", "staff"), studentAttendanceRouter);
+// Daily & Monthly Student Attendance routes (Admin, Teacher, Staff full; Student GET own /monthly-summary only)
+app.use("/api/student-attendance", requireActiveOperator, requireRoleByMethod(["admin", "teacher", "staff", "student"], ["admin", "teacher", "staff"], (req) => {
+    if (req.operator?.role === "student") {
+        return (/^\/monthly-summary\/?$/i.test(req.path) &&
+            Boolean((req.operator.gr_number || "").trim()));
+    }
+    return true;
+}), studentAttendanceRouter);
 // Account Management & Ledger routes — Salaries, Dues, Expenses (Admin & Cashier)
 app.use("/api/accounts", requireActiveOperator, requireRole("admin", "cashier"), accountRouter);
 // Global JSON 404 & sanitized error handler

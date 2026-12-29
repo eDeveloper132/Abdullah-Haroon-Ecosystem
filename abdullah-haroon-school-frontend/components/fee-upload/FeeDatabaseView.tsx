@@ -9,6 +9,7 @@ import { PaginationControls } from "../common/PaginationControls";
 import { MobileTableDrawer } from "../common/MobileTableDrawer";
 
 interface FeeDatabaseViewProps {
+  readOnly?: boolean;
   feeList: FeeStructureRecord[];
   total: number;
   page: number;
@@ -26,6 +27,7 @@ interface FeeDatabaseViewProps {
 }
 
 export const FeeDatabaseView: React.FC<FeeDatabaseViewProps> = ({
+  readOnly = false,
   feeList,
   total,
   page,
@@ -154,7 +156,7 @@ export const FeeDatabaseView: React.FC<FeeDatabaseViewProps> = ({
       )}
 
       {/* Batch Action Bar */}
-      {selectedIds.length > 0 && (
+      {!readOnly && selectedIds.length > 0 && (
         <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl flex items-center justify-between animate-fadeIn">
           <div className="flex items-center gap-2">
             <span className="w-2.5 h-2.5 rounded-full bg-rose-600 animate-pulse" />
@@ -217,14 +219,16 @@ export const FeeDatabaseView: React.FC<FeeDatabaseViewProps> = ({
         <table className="w-full text-left text-xs text-slate-700 min-w-[700px]">
             <thead className="bg-slate-50 text-[11px] font-bold text-slate-500 uppercase tracking-wider border-b border-slate-200">
               <tr>
-                <th className="py-3 px-3 w-10 text-center">
-                  <input
-                    type="checkbox"
-                    checked={allSelected}
-                    onChange={(e) => handleSelectAll(e.target.checked)}
-                    className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
-                  />
-                </th>
+                {!readOnly && (
+                  <th className="py-3 px-3 w-10 text-center">
+                    <input
+                      type="checkbox"
+                      checked={allSelected}
+                      onChange={(e) => handleSelectAll(e.target.checked)}
+                      className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                    />
+                  </th>
+                )}
                 <th className="py-3 px-4">Class Name</th>
                 <th className="py-3 px-4">Monthly Tuition</th>
                 <th className="py-3 px-4">Admission Fee</th>
@@ -238,7 +242,7 @@ export const FeeDatabaseView: React.FC<FeeDatabaseViewProps> = ({
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan={9} className="py-12 text-center text-slate-400">
+                  <td colSpan={readOnly ? 8 : 9} className="py-12 text-center text-slate-400">
                     <div className="inline-flex items-center gap-2">
                       <span className="w-4 h-4 rounded-full border-2 border-indigo-500 border-t-transparent animate-spin" />
                       Loading fee structures...
@@ -247,13 +251,13 @@ export const FeeDatabaseView: React.FC<FeeDatabaseViewProps> = ({
                 </tr>
               ) : feeList.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="py-12 text-center text-slate-400">
+                  <td colSpan={readOnly ? 8 : 9} className="py-12 text-center text-slate-400">
                     No class fee structures configured yet.
                   </td>
                 </tr>
               ) : (
                 feeList.map((f) => {
-                  const isSelected = selectedIds.includes(f._id);
+                  const isSelected = !readOnly && selectedIds.includes(f._id);
                   return (
                     <tr
                       key={f._id}
@@ -261,14 +265,16 @@ export const FeeDatabaseView: React.FC<FeeDatabaseViewProps> = ({
                         isSelected ? "bg-indigo-50/40" : ""
                       }`}
                     >
-                      <td className="py-3 px-3 text-center">
-                        <input
-                          type="checkbox"
-                          checked={isSelected}
-                          onChange={(e) => handleSelectRow(f._id, e.target.checked)}
-                          className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
-                        />
-                      </td>
+                      {!readOnly && (
+                        <td className="py-3 px-3 text-center">
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            onChange={(e) => handleSelectRow(f._id, e.target.checked)}
+                            className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                          />
+                        </td>
+                      )}
                       <td className="py-3 px-4 font-bold text-slate-900">{f.class_name}</td>
                       <td className="py-3 px-4 font-mono font-bold text-emerald-700">
                         {formatCurrency(f.monthly_tuition_fee)}
@@ -307,27 +313,35 @@ export const FeeDatabaseView: React.FC<FeeDatabaseViewProps> = ({
                           </button>
 
                           {/* Desktop Buttons */}
-                          <button
-                            onClick={() => onEditFee(f)}
-                            title="Edit Fee Structure"
-                            className="hidden sm:inline-flex p-1 text-slate-500 hover:text-indigo-700 hover:bg-slate-100 rounded-md transition-colors cursor-pointer"
-                          >
-                            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                            </svg>
-                          </button>
+                          {readOnly ? (
+                            <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10px] font-semibold">
+                              Read-only
+                            </span>
+                          ) : (
+                            <>
+                              <button
+                                onClick={() => onEditFee(f)}
+                                title="Edit Fee Structure"
+                                className="hidden sm:inline-flex p-1 text-slate-500 hover:text-indigo-700 hover:bg-slate-100 rounded-md transition-colors cursor-pointer"
+                              >
+                                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                                </svg>
+                              </button>
 
-                          <button
-                            onClick={() => onDeleteFee(f._id, f.class_name)}
-                            disabled={deletingId === f._id}
-                            title="Delete Fee Structure"
-                            className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-semibold transition-all cursor-pointer disabled:opacity-50"
-                          >
-                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                            </svg>
-                            {deletingId === f._id ? "..." : "Delete"}
-                          </button>
+                              <button
+                                onClick={() => onDeleteFee(f._id, f.class_name)}
+                                disabled={deletingId === f._id}
+                                title="Delete Fee Structure"
+                                className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-semibold transition-all cursor-pointer disabled:opacity-50"
+                              >
+                                <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                </svg>
+                                {deletingId === f._id ? "..." : "Delete"}
+                              </button>
+                            </>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -345,7 +359,7 @@ export const FeeDatabaseView: React.FC<FeeDatabaseViewProps> = ({
         title={drawerFee ? `Class: ${drawerFee.class_name}` : "Fee Structure Details"}
         subtitle={drawerFee ? `Category: ${drawerFee.student_type || "Regular"}` : undefined}
         actions={
-          drawerFee && (
+          !readOnly && drawerFee && (
             <div className="w-full grid grid-cols-2 gap-2">
               <button
                 onClick={() => {
