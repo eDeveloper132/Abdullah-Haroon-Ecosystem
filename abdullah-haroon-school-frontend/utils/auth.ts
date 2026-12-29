@@ -9,10 +9,20 @@
 export const AUTH_COOKIE_NAME = "ah_auth_session";
 export const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
 
+export type UserRole = "admin" | "staff" | "teacher" | "cashier" | "student";
+
+export const VALID_USER_ROLES: readonly UserRole[] = [
+  "admin",
+  "staff",
+  "teacher",
+  "cashier",
+  "student",
+] as const;
+
 export interface SessionPayload {
   sub: string;
   name: string;
-  role?: "admin" | "staff";
+  role?: UserRole;
   jti: string;
   iat: number;
   exp: number;
@@ -99,7 +109,7 @@ async function signPayload(encodedPayload: string, secret: string): Promise<Uint
  */
 export async function createSignedSessionToken(
   authSecret: string,
-  operator: { id?: string; name?: string; role?: "admin" | "staff" } = {},
+  operator: { id?: string; name?: string; role?: UserRole } = {},
   ttlSeconds: number = SESSION_TTL_SECONDS
 ): Promise<string> {
   const secret = (authSecret || "").trim();
@@ -107,11 +117,16 @@ export async function createSignedSessionToken(
     throw new Error("AUTH_SECRET is not configured.");
   }
 
+  const normalizedRole: UserRole =
+    operator.role && (VALID_USER_ROLES as readonly string[]).includes(operator.role)
+      ? operator.role
+      : "staff";
+
   const now = Math.floor(Date.now() / 1000);
   const payload: SessionPayload = {
     sub: operator.id || "SYSTEM-PORTAL",
     name: operator.name || "Portal Administrator",
-    role: operator.role === "admin" ? "admin" : "staff",
+    role: normalizedRole,
     jti: crypto.randomUUID(),
     iat: now,
     exp: now + ttlSeconds,

@@ -2,8 +2,10 @@ import { NextResponse } from "next/server";
 import {
   AUTH_COOKIE_NAME,
   SESSION_TTL_SECONDS,
+  VALID_USER_ROLES,
   createSignedSessionToken,
   getAuthSecret,
+  type UserRole,
 } from "../../../../utils/auth";
 
 // In-memory brute-force limiter (10 failed attempts per IP per 15-minute window)
@@ -111,6 +113,11 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           success: false,
+          ...(data?.code ? { code: data.code } : {}),
+          ...(typeof data?.emailVerified === "boolean"
+            ? { emailVerified: data.emailVerified }
+            : {}),
+          ...(data?.email ? { email: data.email } : {}),
           message:
             data?.message ||
             (upstream.status >= 500
@@ -124,12 +131,18 @@ export async function POST(request: Request) {
     // Clear failed attempts on successful login
     failedAttempts.delete(ip);
 
+    const resolvedRole: UserRole =
+      typeof data.user.role === "string" &&
+      (VALID_USER_ROLES as readonly string[]).includes(data.user.role)
+        ? (data.user.role as UserRole)
+        : "staff";
+
     const token = await createSignedSessionToken(
       authSecret,
       {
         id: String(data.user.id),
         name: String(data.user.name),
-        role: data.user.role === "admin" ? "admin" : "staff",
+        role: resolvedRole,
       },
       SESSION_TTL_SECONDS
     );

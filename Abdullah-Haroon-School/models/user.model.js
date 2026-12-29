@@ -1,4 +1,11 @@
 import mongoose, { Schema } from "mongoose";
+export const VALID_USER_ROLES = [
+    "admin",
+    "staff",
+    "teacher",
+    "cashier",
+    "student",
+];
 const UserSchema = new Schema({
     name: {
         type: String,
@@ -22,7 +29,7 @@ const UserSchema = new Schema({
     },
     role: {
         type: String,
-        enum: ["admin", "staff"],
+        enum: ["admin", "staff", "teacher", "cashier", "student"],
         default: "staff",
         index: true,
     },
@@ -30,6 +37,40 @@ const UserSchema = new Schema({
         type: Boolean,
         default: true,
         index: true,
+    },
+    email_verified: {
+        type: Boolean,
+        default: false,
+        index: true,
+    },
+    email_verified_at: {
+        type: Date,
+        default: null,
+    },
+    email_otp_hash: {
+        type: String,
+        default: null,
+        select: false,
+    },
+    email_otp_salt: {
+        type: String,
+        default: null,
+        select: false,
+    },
+    email_otp_expires_at: {
+        type: Date,
+        default: null,
+        select: false,
+    },
+    email_otp_attempts: {
+        type: Number,
+        default: 0,
+        select: false,
+    },
+    email_otp_last_sent_at: {
+        type: Date,
+        default: null,
+        select: false,
     },
     last_login_at: {
         type: Date,
@@ -39,6 +80,7 @@ const UserSchema = new Schema({
     timestamps: true,
     collection: "school_users",
 });
-export const User = mongoose.models.User || mongoose.model("User", UserSchema);
+export const User = mongoose.models.User ||
+    mongoose.model("User", UserSchema);
 export default User;
 //# sourceMappingURL=user.model.js.map
